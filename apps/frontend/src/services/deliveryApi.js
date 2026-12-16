@@ -174,4 +174,16 @@ export const deliveryApi = {
     );
     return res.data;
   },
+
+  // Get authenticated delivery partner profile
+  getProfile: async () => {
+    const res = await axios.get(`${API_BASE}/delivery/profile`, getAuthHeaders());
+    return res.data?.data;
+  },
+
+  // Update authenticated delivery partner profile
+  updateProfile: async (payload) => {
+    const res = await axios.patch(`${API_BASE}/delivery/profile`, payload, getAuthHeaders());
+    return res.data;
+  },
 };

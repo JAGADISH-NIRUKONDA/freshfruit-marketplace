@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { DeliveryPartner } from './deliveryPartner.model.js';
+import { User } from '../auth/user.model.js';
 import { authenticate, authorize } from '../../middleware/auth.middleware.js';
 import { AppError, successResponse } from '../../utils/response.js';
 
@@ -8,6 +9,26 @@ const router = Router();
 
 const availabilitySchema = z.object({
   isAvailable: z.boolean({ required_error: 'isAvailable must be a boolean' }),
+});
+
+const profileUpdateSchema = z.object({
+  name: z
+    .string({ required_error: 'Full name is required' })
+    .trim()
+    .min(2, 'Full name must be at least 2 characters')
+    .max(100, 'Full name cannot exceed 100 characters'),
+  phone: z
+    .string({ required_error: 'Mobile number is required' })
+    .trim()
+    .transform((val) => val.replace(/[\s\-()]/g, '').replace(/^\+91/, ''))
+    .refine((val) => /^[6-9]\d{9}$/.test(val), {
+      message: 'Mobile number must be a valid 10-digit Indian mobile number',
+    }),
+  address: z
+    .string({ required_error: 'Address is required' })
+    .trim()
+    .min(5, 'Address must be at least 5 characters')
+    .max(250, 'Address cannot exceed 250 characters'),
 });
 
 router.get(
@@ -54,6 +75,78 @@ router.patch(
         statusCode: 200,
         message: `You are now ${partner.isAvailable ? 'Online' : 'Offline'}`,
         data: { isAvailable: Boolean(partner.isAvailable) },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.get(
+  '/profile',
+  authenticate,
+  authorize('delivery_partner'),
+  async (req, res, next) => {
+    try {
+      const partner = await DeliveryPartner.findOne({ userId: req.user._id });
+      if (!partner) {
+        throw new AppError('Delivery partner profile not found.', 404);
+      }
+
+      return successResponse(res, {
+        statusCode: 200,
+        message: 'Delivery partner profile retrieved successfully',
+        data: {
+          user: req.user.toJSON(),
+          deliveryPartner: partner.toJSON(),
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.patch(
+  '/profile',
+  authenticate,
+  authorize('delivery_partner'),
+  async (req, res, next) => {
+    try {
+      const { name, phone, address } = profileUpdateSchema.parse(req.body);
+
+      const existingPhoneUser = await User.findOne({
+        phone,
+        _id: { $ne: req.user._id },
+      });
+      if (existingPhoneUser) {
+        throw new AppError('A user with this mobile number already exists', 409);
+      }
+
+      const [updatedUser, updatedPartner] = await Promise.all([
+        User.findByIdAndUpdate(
+          req.user._id,
+          { name, phone },
+          { new: true, runValidators: true }
+        ),
+        DeliveryPartner.findOneAndUpdate(
+          { userId: req.user._id },
+          { address },
+          { new: true, runValidators: true }
+        ),
+      ]);
+
+      if (!updatedPartner) {
+        throw new AppError('Delivery partner profile not found.', 404);
+      }
+
+      return successResponse(res, {
+        statusCode: 200,
+        message: 'Profile updated successfully',
+        data: {
+          user: updatedUser.toJSON(),
+          deliveryPartner: updatedPartner.toJSON(),
+        },
       });
     } catch (error) {
       next(error);
