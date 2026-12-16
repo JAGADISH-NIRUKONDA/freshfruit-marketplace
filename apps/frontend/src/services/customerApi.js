@@ -88,11 +88,11 @@ export const customerApi = {
     return json.data;
   },
 
-  async cancelOrder(orderId, reason = 'Cancelled by customer') {
+  async cancelOrder(orderId, reason = 'Cancelled by customer', note = '') {
     const res = await fetch(`${API_BASE}/customer/orders/${orderId}/cancel`, {
       method: 'PATCH',
       headers: getAuthHeaders(),
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify({ reason, note }),
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to cancel order');

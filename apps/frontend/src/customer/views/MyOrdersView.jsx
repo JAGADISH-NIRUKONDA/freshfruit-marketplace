@@ -31,6 +31,10 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
   const [isTrackingOpen, setIsTrackingOpen] = useState(false);
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
   const [cancellingId, setCancellingId] = useState(null);
+  const [cancelTargetOrder, setCancelTargetOrder] = useState(null);
+  const [cancelReason, setCancelReason] = useState('Ordered by mistake');
+  const [cancelNote, setCancelNote] = useState('');
+  const [orderBanner, setOrderBanner] = useState(null);
 
   const fetchOrders = async () => {
     setLoading(true);
@@ -61,14 +65,22 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
     fetchOrders();
   }, [activeTab, searchQuery, sortBy, period, page]);
 
-  const handleCancel = async (orderId) => {
-    if (!window.confirm('Are you sure you want to cancel this order?')) return;
-    setCancellingId(orderId);
+  const handleConfirmCancel = async (e) => {
+    e.preventDefault();
+    if (!cancelTargetOrder) return;
+    setCancellingId(cancelTargetOrder._id);
+    setOrderBanner(null);
     try {
-      await customerApi.cancelOrder(orderId, 'Cancelled from Customer Dashboard');
+      const updated = await customerApi.cancelOrder(cancelTargetOrder._id, cancelReason, cancelNote);
+      setCancelTargetOrder(null);
+      setCancelNote('');
+      setOrderBanner({
+        type: 'success',
+        text: `Order #${cancelTargetOrder.orderNumber} cancelled.${updated?.paymentStatus === 'refunded' ? ' Refund initiated.' : ''}`,
+      });
       await fetchOrders();
     } catch (err) {
-      alert(err.message || 'Failed to cancel order');
+      setOrderBanner({ type: 'error', text: err.message || 'Failed to cancel order' });
     } finally {
       setCancellingId(null);
     }
@@ -210,6 +222,21 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
       </div>
 
       {/* Orders List */}
+      {orderBanner && (
+        <div
+          className={`px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between ${
+            orderBanner.type === 'success'
+              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+              : 'bg-rose-50 text-rose-700 border border-rose-200'
+          }`}
+        >
+          <span>{orderBanner.text}</span>
+          <button onClick={() => setOrderBanner(null)} className="cursor-pointer opacity-70 hover:opacity-100">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <div className="space-y-4">
           {[1, 2, 3].map((i) => (
@@ -313,7 +340,11 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
                   <div className="flex items-center gap-2">
                     {canCancel && (
                       <button
-                        onClick={() => handleCancel(order._id)}
+                        onClick={() => {
+                          setCancelTargetOrder(order);
+                          setCancelReason('Ordered by mistake');
+                          setCancelNote('');
+                        }}
                         disabled={cancellingId === order._id}
                         className="px-3.5 py-1.5 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-bold transition cursor-pointer disabled:opacity-50"
                       >
@@ -359,6 +390,79 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
               Next
             </button>
           </div>
+        </div>
+      )}
+
+      {/* CANCELLATION REQUEST MODAL */}
+      {cancelTargetOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <form
+            onSubmit={handleConfirmCancel}
+            className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl relative"
+          >
+            <button
+              type="button"
+              onClick={() => setCancelTargetOrder(null)}
+              className="absolute top-5 right-5 text-stone-400 hover:text-stone-700 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <div>
+              <span className="text-[10px] font-bold text-rose-600 uppercase tracking-widest">
+                Order Cancellation Request
+              </span>
+              <h3 className="text-lg font-black text-stone-900">
+                Cancel Order #{cancelTargetOrder.orderNumber}
+              </h3>
+              <p className="text-xs text-stone-500 mt-0.5">
+                Prepaid orders are automatically refunded within 2–3 business days.
+              </p>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <label className="block font-bold text-stone-700">Reason for cancellation *</label>
+              <select
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-stone-200 bg-stone-50 focus:outline-none focus:border-rose-500"
+              >
+                <option value="Ordered by mistake">Ordered by mistake</option>
+                <option value="Delivery taking longer than expected">Delivery taking longer than expected</option>
+                <option value="Need to change delivery address">Need to change delivery address</option>
+                <option value="Changed items or quantity">Changed items or quantity</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+
+            <div className="space-y-1 text-xs">
+              <label className="block font-bold text-stone-700">Additional Notes (Optional)</label>
+              <textarea
+                rows={2}
+                maxLength={300}
+                value={cancelNote}
+                onChange={(e) => setCancelNote(e.target.value)}
+                placeholder="Any extra details for the farm or support team..."
+                className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 focus:outline-none focus:border-rose-500 resize-none"
+              />
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setCancelTargetOrder(null)}
+                className="flex-1 py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-600 hover:bg-stone-50 cursor-pointer"
+              >
+                Keep Order
+              </button>
+              <button
+                type="submit"
+                disabled={cancellingId === cancelTargetOrder._id}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 disabled:opacity-60 cursor-pointer"
+              >
+                {cancellingId === cancelTargetOrder._id ? 'Submitting...' : 'Confirm Cancellation'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

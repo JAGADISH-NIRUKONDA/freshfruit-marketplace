@@ -69,7 +69,7 @@ export const customerController = {
 
   async cancelOrder(req, res, next) {
     try {
-      const data = await customerService.cancelOrder(req.user._id, req.params.id, req.body.reason);
+      const data = await customerService.cancelOrder(req.user._id, req.params.id, req.body);
       return successResponse(res, { statusCode: 200, message: 'Order cancelled successfully', data });
     } catch (err) {
       next(err);

@@ -13,6 +13,7 @@ import {
   updateCartQuantitySchema,
   checkoutDeliveryAddressSchema,
   checkoutOrderSchema,
+  cancelOrderSchema,
 } from './customer.validation.js';
 import { AppError } from '../../utils/response.js';
 import { calculateCartTotals } from './cartPricing.js';
@@ -432,20 +433,50 @@ export const customerService = {
     }
   },
 
-  async cancelOrder(customerId, orderId, reason = 'Cancelled by customer') {
-    const order = await Order.findOne({ _id: orderId, customerId });
-    if (!order) throw new Error('Order not found');
+  async cancelOrder(customerId, orderId, payload = 'Cancelled by customer') {
+    if (!mongoose.Types.ObjectId.isValid(String(orderId))) {
+      throw new AppError('Invalid order ID', 400);
+    }
+    const normalizedInput =
+      typeof payload === 'string'
+        ? { reason: payload || 'Cancelled by customer', note: '' }
+        : { reason: payload?.reason || 'Cancelled by customer', note: payload?.note || '' };
+    const { reason, note } = cancelOrderSchema.parse(normalizedInput);
 
+    const order = await Order.findOne({ _id: orderId, customerId });
+    if (!order) throw new AppError('Order not found', 404);
+
+    if (order.status === 'cancelled') {
+      throw new AppError('Order is already cancelled', 400);
+    }
     if (['dispatched', 'in_transit', 'delivered'].includes(order.status)) {
-      throw new Error('Order cannot be cancelled once dispatched or delivered');
+      throw new AppError('Order cannot be cancelled once dispatched or delivered', 400);
     }
 
+    // Restore reserved/ordered stock
+    for (const item of order.items || []) {
+      if (item.productId && item.quantity > 0) {
+        await Product.updateOne(
+          { _id: item.productId },
+          { $inc: { availableQuantity: item.quantity, totalSold: -item.quantity } }
+        ).catch(() => {});
+      }
+    }
+
+    const fullReason = note ? `${reason} (${note})` : reason;
     order.status = 'cancelled';
+    order.cancellationReason = fullReason;
+    order.cancelledAt = new Date();
+    if (order.paymentStatus === 'paid') {
+      order.paymentStatus = 'refunded';
+    }
+    if (!Array.isArray(order.events)) order.events = [];
     order.events.push({
       status: 'cancelled',
       timestamp: new Date(),
-      note: reason,
+      note: fullReason,
     });
+
     await order.save();
     return order;
   },
