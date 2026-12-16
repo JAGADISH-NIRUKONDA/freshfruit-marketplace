@@ -150,4 +150,12 @@ export const deliveryApi = {
       return { success: true, message: `Status updated to ${status}` };
     }
   },
+
+  // Register a new delivery partner
+  registerPartner: async (payload) => {
+    const res = await axios.post(`${API_BASE}/auth/register/delivery-partner`, payload, {
+      headers: { 'Content-Type': 'application/json' },
+    });
+    return res.data;
+  },
 };

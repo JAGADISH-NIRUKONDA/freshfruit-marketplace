@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { User } from './user.model.js';
+import { DeliveryPartner } from '../delivery/deliveryPartner.model.js';
 import { AppError } from '../../utils/response.js';
 
 const generateToken = (user) => {
@@ -41,6 +42,75 @@ export const register = async ({ name, email, password, role, phone }) => {
 
   return {
     user: user.toJSON(),
+    token,
+  };
+};
+
+export const registerDeliveryPartner = async ({
+  name,
+  email,
+  phone,
+  password,
+  address,
+  city,
+  state,
+  pincode,
+  vehicleType,
+  vehicleRegistrationNumber,
+  drivingLicenceNumber,
+}) => {
+  const existingEmail = await User.findOne({ email });
+  if (existingEmail) {
+    throw new AppError('A user with this email address already exists', 409);
+  }
+
+  const existingPhone = await User.findOne({ phone });
+  if (existingPhone) {
+    throw new AppError('A user with this mobile number already exists', 409);
+  }
+
+  const saltRounds = 10;
+  const passwordHash = await bcrypt.hash(password, saltRounds);
+
+  const user = await User.create({
+    name,
+    email,
+    passwordHash,
+    role: 'delivery_partner',
+    phone,
+    addresses: [
+      {
+        label: 'Primary',
+        recipientName: name,
+        phone,
+        street: address,
+        city,
+        state,
+        pincode,
+        isDefault: true,
+      },
+    ],
+    isVerified: false,
+    isActive: true,
+  });
+
+  const deliveryPartner = await DeliveryPartner.create({
+    userId: user._id,
+    address,
+    city,
+    state,
+    pincode,
+    vehicleType,
+    vehicleRegistrationNumber,
+    drivingLicenceNumber,
+    verificationStatus: 'pending',
+  });
+
+  const token = generateToken(user);
+
+  return {
+    user: user.toJSON(),
+    deliveryPartner: deliveryPartner.toJSON(),
     token,
   };
 };

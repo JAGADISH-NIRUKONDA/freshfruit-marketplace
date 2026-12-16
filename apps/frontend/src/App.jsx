@@ -26,6 +26,7 @@ const AdminLogin = React.lazy(() => import('./admin/AdminLogin'));
 const LoginPage = React.lazy(() => import('./components/LoginPage'));
 const CustomerDashboard = React.lazy(() => import('./customer/CustomerDashboard'));
 const DeliveryDashboard = React.lazy(() => import('./delivery/DeliveryDashboard'));
+const DeliveryPartnerRegister = React.lazy(() => import('./delivery/DeliveryPartnerRegister'));
 const SupportDashboard = React.lazy(() => import('./support/SupportDashboard'));
 
 const DashboardSuspense = ({ children, message = 'Loading workspace...' }) => (
@@ -632,6 +633,23 @@ export default function App() {
             navigateTo('/');
           }}
           onExitToMarketplace={() => navigateTo('/')}
+        />
+      </DashboardSuspense>
+    );
+  }
+
+  // DELIVERY PARTNER REGISTRATION PAGE
+  if (currentPath === '/delivery/register') {
+    return (
+      <DashboardSuspense message="Loading Delivery Partner Registration...">
+        <DeliveryPartnerRegister
+          onRegisterSuccess={(user) => {
+            setCurrentUser(user);
+            showToast(`Welcome aboard, ${user.name}!`);
+            navigateTo('/delivery/dashboard');
+          }}
+          onNavigateHome={() => navigateTo('/')}
+          onNavigateToLogin={() => navigateTo('/login')}
         />
       </DashboardSuspense>
     );
