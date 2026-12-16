@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { requireOrderEligibility } from '../seller/seller.eligibility.js';
 import bcrypt from 'bcryptjs';
 import { User } from '../auth/user.model.js';
 import { updateProfileSchema } from './customer.validation.js';
@@ -306,13 +307,16 @@ export const customerService = {
 
     for (const item of items) {
       const product = await Product.findById(item.productId);
-      const unitPrice = product ? product.price : (item.unitPrice || 100);
+      if (!product?.sellerId || product.status !== 'active') {
+        throw new AppError('This product is unavailable for new orders.', 409);
+      }
+      const unitPrice = product.price;
       const itemSubtotal = unitPrice * item.quantity;
       subtotal += itemSubtotal;
 
       orderItems.push({
         productId: item.productId,
-        sellerId: product?.sellerId || user._id,
+        sellerId: product.sellerId,
         productName: product?.title || item.productName || 'Farm Fresh Produce',
         unitPrice,
         unit: product?.unit || item.unit || 'kg',
@@ -320,6 +324,8 @@ export const customerService = {
         subtotal: itemSubtotal,
       });
     }
+
+    await requireOrderEligibility(orderItems);
 
     // Calculate discount from coupon if provided
     let discount = 0;

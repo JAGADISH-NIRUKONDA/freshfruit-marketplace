@@ -1,5 +1,14 @@
 import * as sellerService from './seller.service.js';
+import { getAccount } from './seller.eligibility.js';
 import { successResponse } from '../../utils/response.js';
+
+export const getAccountStatus = async (req, res, next) => {
+  try {
+    return successResponse(res, { data: await getAccount(req.user._id) });
+  } catch (err) {
+    next(err);
+  }
+};
 
 export const getProfile = async (req, res, next) => {
   try {

@@ -79,6 +79,16 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
   // Data states
   const [stats, setStats] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [account, setAccount] = useState(null);
+  const [accountVersion, refreshAccount] = React.useReducer((n) => n + 1, 0);
+  useEffect(() => {
+    let current = true;
+    setAccount(null);
+    sellerApi.getAccountStatus()
+      .then((data) => { if (current) setAccount(data); })
+      .catch(() => { if (current) setAccount({ status: 'Unavailable', actions: ['Retry the account check.'] }); });
+    return () => { current = false; };
+  }, [accountVersion]);
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -173,6 +183,10 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
   });
 
   const handleOpenCreateModal = () => {
+    if (!account?.eligible) {
+      showToast('Publishing is restricted. Check your account requirements.');
+      return;
+    }
     setEditingProduct(null);
     setProductForm({
       name: '',
@@ -234,6 +248,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
       sellerApi.getStats().then(setStats);
     } catch (err) {
       showToast(err.message || 'Operation failed');
+      refreshAccount();
     }
   };
 
@@ -369,6 +384,27 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
       </AnimatePresence>
 
       <div className="space-y-6 text-left">
+        <section aria-label="Seller account" className="rounded-2xl border border-stone-200 bg-white p-4 text-sm">
+          <div className="flex flex-wrap items-center gap-3">
+            <strong>Seller account</strong>
+            <span role="status" className={`rounded-full px-3 py-1 text-xs font-bold ${account?.eligible ? 'bg-green-50 text-green-800' : 'bg-amber-50 text-amber-900'}`}>
+              {account?.status || 'Checking...'}
+            </span>
+            <button className="ml-auto font-bold text-green-800" onClick={refreshAccount}>Refresh account</button>
+          </div>
+          {account && !account.eligible && (
+            <div className="mt-3 space-y-2">
+              <p>Publishing and new orders are paused.</p>
+              <ul className="list-disc pl-5 text-stone-600">
+                {account.actions.map((action) => <li key={action}>{action}</li>)}
+              </ul>
+              <div className="flex gap-4 font-bold text-green-800">
+                <button onClick={() => setActiveTab('onboarding')}>Onboarding</button>
+                <button onClick={() => setActiveTab('documents')}>Documents</button>
+              </div>
+            </div>
+          )}
+        </section>
         {/* ========================================================= */}
         {/* TAB 1: OVERVIEW & DASHBOARD (Matching Collage Image)      */}
         {/* ========================================================= */}
@@ -493,6 +529,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                 <div className="mt-4 pt-4 border-t border-stone-100">
                   <button
                     onClick={handleOpenCreateModal}
+                    disabled={!account?.eligible}
                     className="w-full py-2.5 rounded-full bg-[#064E2B] hover:bg-[#04331C] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer shadow-xs"
                   >
                     <Plus className="w-4 h-4" />
@@ -604,6 +641,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
 
                 <button
                   onClick={handleOpenCreateModal}
+                  disabled={!account?.eligible}
                   className="px-4 py-1.5 rounded-full bg-[#16A34A] hover:bg-[#15803d] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -765,7 +803,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
         {/* ========================================================= */}
         {/* TAB 4: PROFILE SETTINGS                                   */}
         {/* ========================================================= */}
-        {activeTab === 'documents' && <SellerDocuments />}
+        {activeTab === 'documents' && <SellerDocuments onStatusChange={refreshAccount} />}
         {activeTab === 'onboarding' && (
           loading ? <p>Loading application...</p> : !profile ? (
             <button onClick={loadDashboardData}>Could not load application. Retry</button>
@@ -773,7 +811,10 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
             <SellerOnboarding
               fields={profileFields}
               saved={profile.onboarding}
-              onSave={(onboarding) => setProfile(prev => ({ ...prev, onboarding }))}
+              onSave={(onboarding) => {
+                setProfile(prev => ({ ...prev, onboarding }));
+                refreshAccount();
+              }}
             />
           )
         )}
@@ -943,7 +984,8 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 bg-[#16A34A] hover:bg-[#15803d] text-white rounded-xl font-bold transition shadow-xs"
+                    disabled={!account?.eligible && (!editingProduct || editingProduct.status === 'active')}
+                    className="px-5 py-2 bg-[#16A34A] hover:bg-[#15803d] text-white rounded-xl font-bold transition shadow-xs disabled:opacity-50"
                   >
                     {editingProduct ? 'Save Changes' : 'Publish Produce'}
                   </button>

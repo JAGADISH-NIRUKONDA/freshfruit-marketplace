@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { requirePublishing } from './seller.eligibility.js';
 import { z } from 'zod';
 import { User } from '../auth/user.model.js';
 import { Product } from '../admin/models/product.model.js';
@@ -200,7 +201,7 @@ export const getSellerStats = async (sellerUserId) => {
     totalUnitsSold: unitsSold,
     farmerRating: profile?.rating || 4.9,
     totalReviews: profile?.totalReviews || 0,
-    verificationStatus: profile?.verificationStatus || 'approved',
+    verificationStatus: profile?.verificationStatus || 'pending',
     farmName: profile?.farmName || 'Verified Orchard',
   };
 };
@@ -296,6 +297,7 @@ export const getSellerProducts = async (sellerUserId, query = {}) => {
  * 5. Create Seller Product (Strict Ownership Attached)
  */
 export const createSellerProduct = async (sellerUserId, data) => {
+  if (!data.status || data.status === 'active') await requirePublishing(sellerUserId);
   if (!data.name || !data.name.trim()) {
     throw new AppError('Product name is required', 400);
   }
@@ -429,6 +431,7 @@ export const updateSellerProduct = async (sellerUserId, productId, data) => {
   if (data.grade !== undefined) product.grade = data.grade;
   if (data.isOrganic !== undefined) product.isOrganic = Boolean(data.isOrganic);
   if (data.status !== undefined) product.status = data.status;
+  if (product.status === 'active') await requirePublishing(sellerUserId);
 
   if (data.categoryId) {
     const cat = await Category.findById(data.categoryId);
