@@ -9,6 +9,8 @@ import {
   updateAddressSchema,
   deleteAccountSchema,
   updateNotificationPreferencesSchema,
+  cartItemSchema,
+  updateCartQuantitySchema,
 } from './customer.validation.js';
 import { AppError } from '../../utils/response.js';
 import { Order } from '../admin/models/order.model.js';
@@ -456,25 +458,36 @@ export const customerService = {
   },
 
   async addToCart(customerId, param2, param3) {
-    const user = await User.findById(customerId);
-    if (!user) throw new Error('Customer not found');
+    const rawProductId = typeof param2 === 'object' && param2 !== null ? param2.productId : param2;
+    const rawQuantity = typeof param2 === 'object' && param2 !== null ? param2.quantity : param3;
+    const { productId, quantity } = cartItemSchema.parse({
+      productId: rawProductId ? String(rawProductId) : '',
+      quantity: rawQuantity === undefined ? 1 : Number(rawQuantity),
+    });
 
-    let productId, quantity;
-    if (typeof param2 === 'object' && param2 !== null) {
-      productId = param2.productId;
-      quantity = Number(param2.quantity) || 1;
-    } else {
-      productId = param2;
-      quantity = Number(param3) || 1;
+    const product = await Product.findById(productId).select('status minOrderQuantity availableQuantity name').lean();
+    if (!product || product.status !== 'active') {
+      throw new AppError('Product not found or currently unavailable', 404);
     }
 
+    const user = await User.findById(customerId);
+    if (!user) throw new AppError('Customer not found', 404);
     if (!user.cart) user.cart = [];
 
-    const existingIdx = user.cart.findIndex(i => i.productId.toString() === productId.toString());
+    const existingIdx = user.cart.findIndex((i) => i.productId.toString() === productId.toString());
+    const nextQty = existingIdx > -1 ? user.cart[existingIdx].quantity + quantity : quantity;
+    const minQty = Math.max(1, product.minOrderQuantity || 1);
+    if (nextQty < minQty) {
+      throw new AppError(`Minimum order quantity for ${product.name || 'this item'} is ${minQty}`, 400);
+    }
+    if (nextQty > 50) {
+      throw new AppError('Maximum 50 units per item allowed in cart', 400);
+    }
+
     if (existingIdx > -1) {
-      user.cart[existingIdx].quantity += quantity;
+      user.cart[existingIdx].quantity = nextQty;
     } else {
-      user.cart.push({ productId, quantity });
+      user.cart.push({ productId, quantity: nextQty });
     }
 
     await user.save();
@@ -482,18 +495,31 @@ export const customerService = {
   },
 
   async updateCartQuantity(customerId, productId, quantity) {
-    const user = await User.findById(customerId);
-    if (!user) throw new Error('Customer not found');
+    const parsed = updateCartQuantitySchema.parse({
+      productId: productId ? String(productId) : '',
+      quantity: Number(quantity),
+    });
 
+    const user = await User.findById(customerId);
+    if (!user) throw new AppError('Customer not found', 404);
     if (!user.cart) user.cart = [];
 
-    if (quantity <= 0) {
-      user.cart = user.cart.filter(i => i.productId.toString() !== productId.toString());
+    if (parsed.quantity <= 0) {
+      user.cart = user.cart.filter((i) => i.productId.toString() !== parsed.productId);
     } else {
-      const item = user.cart.find(i => i.productId.toString() === productId.toString());
-      if (item) {
-        item.quantity = quantity;
+      const product = await Product.findById(parsed.productId).select('status minOrderQuantity name').lean();
+      if (!product || product.status !== 'active') {
+        throw new AppError('Product not found or currently unavailable', 404);
       }
+      const minQty = Math.max(1, product.minOrderQuantity || 1);
+      if (parsed.quantity < minQty) {
+        throw new AppError(`Minimum order quantity for ${product.name || 'this item'} is ${minQty}`, 400);
+      }
+      const item = user.cart.find((i) => i.productId.toString() === parsed.productId);
+      if (!item) {
+        throw new AppError('Item not found in cart', 404);
+      }
+      item.quantity = parsed.quantity;
     }
 
     await user.save();
