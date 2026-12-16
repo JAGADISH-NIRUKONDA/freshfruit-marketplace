@@ -44,3 +44,32 @@ export function buildProductSearchFilter(query = {}) {
 
   return filter;
 }
+
+const CATEGORY_SLUG_ALIASES = {
+  greens: 'herbs-microgreens',
+};
+
+export async function resolveCategoryFilter(category, CategoryModel) {
+  if (!category || category === 'all') {
+    return { matched: true, filter: {}, categoryDoc: null };
+  }
+  if (category === 'organic') {
+    return { matched: true, filter: { isOrganic: true }, categoryDoc: null };
+  }
+
+  const normalized = CATEGORY_SLUG_ALIASES[category] || category;
+  const orConditions = [{ slug: normalized }, { slug: category }];
+  if (/^[0-9a-fA-F]{24}$/.test(String(category))) {
+    orConditions.push({ _id: category });
+  }
+
+  const catDoc = await CategoryModel.findOne({
+    isActive: { $ne: false },
+    $or: orConditions,
+  }).lean();
+
+  if (!catDoc) {
+    return { matched: false, filter: null, categoryDoc: null };
+  }
+  return { matched: true, filter: { categoryId: catDoc._id }, categoryDoc: catDoc };
+}
