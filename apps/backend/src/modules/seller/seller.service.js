@@ -165,7 +165,7 @@ export const getSellerStats = async (sellerUserId) => {
     profile,
     [orders],
   ] = await Promise.all([
-    Product.countDocuments({ sellerId: sellerObjId }),
+    Product.countDocuments({ sellerId: sellerObjId, status: { $ne: 'archived' } }),
     Product.countDocuments({ sellerId: sellerObjId, status: 'active' }),
     Product.countDocuments({ sellerId: sellerObjId, status: 'pending_approval' }),
     Product.countDocuments({
@@ -175,6 +175,7 @@ export const getSellerStats = async (sellerUserId) => {
     }),
     Product.countDocuments({
       sellerId: sellerObjId,
+      status: { $ne: 'archived' },
       availableQuantity: { $lte: 0 },
     }),
     Product.aggregate([
@@ -182,7 +183,7 @@ export const getSellerStats = async (sellerUserId) => {
       {
         $group: {
           _id: null,
-          totalUnitsAvailable: { $sum: '$availableQuantity' },
+          totalUnitsAvailable: { $sum: { $cond: [{ $eq: ['$status', 'archived'] }, 0, '$availableQuantity'] } },
           totalUnitsSold: { $sum: '$totalSold' },
         },
       },
@@ -282,6 +283,7 @@ export const getSellerProducts = async (sellerUserId, query = {}) => {
 
   const filter = {
     sellerId: new mongoose.Types.ObjectId(sellerUserId),
+    status: { $ne: 'archived' },
   };
 
   if (status && status !== 'all') {
@@ -307,7 +309,7 @@ export const getSellerProducts = async (sellerUserId, query = {}) => {
     ];
   }
 
-  let sortOption = { createdAt: -1 };
+  let sortOption = status === 'archived' ? { archivedAt: -1, _id: -1 } : { createdAt: -1 };
   if (sort === 'price_asc') sortOption = { price: 1 };
   if (sort === 'price_desc') sortOption = { price: -1 };
   if (sort === 'stock_asc') sortOption = { availableQuantity: 1 };
@@ -346,6 +348,8 @@ export const getSellerProducts = async (sellerUserId, query = {}) => {
     grade: p.grade || 'A',
     isOrganic: p.isOrganic ?? true,
     status: p.status,
+    archivedAt: p.archivedAt,
+    statusBeforeArchive: p.statusBeforeArchive,
     rating: p.rating || 5.0,
     totalReviews: p.totalReviews || 0,
     totalSold: p.totalSold || 0,
@@ -471,6 +475,7 @@ export const getSellerProductById = async (sellerUserId, productId) => {
     grade: product.grade,
     isOrganic: product.isOrganic,
     status: product.status,
+    archivedAt: product.archivedAt,
     images: product.images,
     image: product.images?.[0]?.url,
     updateHistory: product.updateHistory ?? [],
@@ -489,6 +494,7 @@ const productUpdate = productFields.partial().extend({
 const dateOnly = value => value?.toISOString().slice(0, 10);
 
 async function saveProductChanges(product, values) {
+  if (product.status === 'archived') throw new AppError('Restore this product before editing', 409);
   const changes = [];
   const updates = {};
   for (const [field, newValue] of Object.entries(values)) {
@@ -554,24 +560,40 @@ export const updateSellerProduct = async (sellerUserId, productId, body) => {
 };
 
 /**
- * 8. Delete Seller Product (Strict Ownership Guard)
+ * 8. Both delete and archive keep the original product and its order references.
  */
-export const deleteSellerProduct = async (sellerUserId, productId) => {
+export const setProductArchive = async (sellerUserId, productId, restore) => {
   const product = await Product.findById(productId);
   if (!product) {
     throw new AppError(API_MESSAGES.PRODUCT_NOT_FOUND, 404);
   }
 
   if (product.sellerId.toString() !== sellerUserId.toString()) {
-    throw new AppError('Access forbidden: You cannot delete another seller’s product', 403);
+    throw new AppError('Access forbidden: This product belongs to another seller', 403);
   }
 
-  await Product.findByIdAndDelete(productId);
-
-  return {
-    id: productId,
-    message: 'Product deleted from orchard catalog successfully',
-  };
+  if (restore !== (product.status === 'archived')) {
+    throw new AppError(restore ? 'Product is not archived' : 'Product already archived', 409);
+  }
+  const status = restore ? product.statusBeforeArchive || 'pending_approval' : 'archived';
+  if (status === 'active') await requirePublishing(sellerUserId);
+  const timestamp = new Date();
+  const transition = restore
+    ? { $set: { status }, $unset: { archivedAt: 1, statusBeforeArchive: 1 } }
+    : { $set: { status, archivedAt: timestamp, statusBeforeArchive: product.status } };
+  const result = await Product.updateOne(
+    { _id: productId, sellerId: sellerUserId, status: product.status, updatedAt: product.updatedAt },
+    {
+      ...transition,
+      $push: { updateHistory: {
+        timestamp,
+        changes: [{ field: 'status', previousValue: product.status, newValue: status }],
+      } },
+    },
+    { runValidators: true }
+  );
+  if (!result.matchedCount) throw new AppError('Product changed. Refresh and retry.', 409);
+  return { id: productId, status, archivedAt: restore ? null : timestamp };
 };
 
 /**

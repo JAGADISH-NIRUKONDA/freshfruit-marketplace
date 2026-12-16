@@ -11,6 +11,7 @@ import {
   Sprout,
   Edit2,
   Trash2,
+  Archive,
   CheckCircle2,
   AlertTriangle,
   ShieldCheck,
@@ -257,8 +258,24 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
   // Modals
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const [productToDelete, setProductToDelete] = useState(null);
+  const [archiveAction, setArchiveAction] = useState(null);
+  const [archiving, setArchiving] = useState(false);
+  const [archivePage, setArchivePage] = useState(1);
+  const [archive, setArchive] = useState(null);
+  const [archiveVersion, reloadArchive] = React.useReducer(n => n + 1, 0);
+  useEffect(() => {
+    if (activeTab !== 'archived') return;
+    let current = true;
+    setArchive(null);
+    sellerApi.getProducts({ status: 'archived', page: archivePage })
+      .then(data => {
+        if (!current) return;
+        if (archivePage > data.totalPages) setArchivePage(data.totalPages);
+        else setArchive(data);
+      })
+      .catch(() => { if (current) setArchive({ error: true }); });
+    return () => { current = false; };
+  }, [activeTab, archivePage, archiveVersion]);
 
   // Form State for Create / Edit Product
   const [productForm, setProductForm] = useState({});
@@ -406,19 +423,26 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
     }
   };
 
-  const handleConfirmDelete = async () => {
-    if (!productToDelete) return;
+  const handleArchive = async () => {
+    if (!archiveAction || archiving) return;
+    const { product, action } = archiveAction;
+    const id = product.id || product._id;
+    setArchiving(true);
     try {
-      await sellerApi.deleteProduct(productToDelete.id || productToDelete._id);
-      setProducts((prev) =>
-        prev.filter((p) => (p.id || p._id) !== (productToDelete.id || productToDelete._id))
-      );
-      showToast(`Removed "${productToDelete.name}" from catalog`);
-      setIsDeleteModalOpen(false);
-      setProductToDelete(null);
+      const result = await sellerApi.changeArchive(id, action);
+      const restoring = action === 'restore';
+      setProducts(prev => {
+        const remaining = prev.filter(p => (p.id || p._id) !== id);
+        return restoring ? [{ ...product, ...result }, ...remaining] : remaining;
+      });
+      if (restoring) reloadArchive();
+      showToast(`"${product.name}" ${restoring ? 'restored' : 'moved to Archived products'}.`);
+      setArchiveAction(null);
       refreshStats();
     } catch (err) {
-      showToast(err.message || 'Failed to delete product');
+      setArchiveAction({ product, action, error: err.message || 'Could not update product' });
+    } finally {
+      setArchiving(false);
     }
   };
 
@@ -481,6 +505,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'products', label: 'My Products', icon: Package, badge: stats?.totalProducts },
+    { id: 'archived', label: 'Archived products', icon: Archive },
     { id: 'add_product', label: '+ Add Product', icon: Plus },
     { id: 'orders', label: 'Orders', icon: ShoppingBag, badge: stats?.totalOrders },
     { id: 'inventory', label: 'Inventory', icon: Boxes },
@@ -531,7 +556,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
             className="fixed top-20 right-6 z-50 bg-[#064E2B] text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2 border border-emerald-400/40"
           >
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            <span>{toastMessage}</span>
+            <span role="status">{toastMessage}</span>
           </motion.div>
         )}
       </AnimatePresence>
@@ -582,6 +607,70 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
 
         {/* TAB 2: MY PRODUCTS (FULL CATALOG CRUD)                    */}
         {/* ========================================================= */}
+        {activeTab === 'archived' && (
+          <section className="bg-white rounded-3xl border border-stone-200 p-5 space-y-4">
+            <h2 className="font-black">Archived products</h2>
+            {!archive ? (
+              <p role="status">Loading archived products...</p>
+            ) : archive.error ? (
+              <p role="alert">
+                Could not load archived products. <button onClick={reloadArchive}>Retry</button>
+              </p>
+            ) : (
+              <>
+                <DataTable
+                  data={archive.products}
+                  emptyMessage="No archived products."
+                  columns={[
+                    { key: 'name', label: 'Product' },
+                    { key: 'availableQuantity', label: 'Stock' },
+                    {
+                      key: 'archivedAt',
+                      label: 'Archived',
+                      render: (row) => new Date(row.archivedAt).toLocaleDateString(),
+                    },
+                    {
+                      key: 'statusBeforeArchive',
+                      label: 'Previous status',
+                      render: (row) => row.statusBeforeArchive?.replaceAll('_', ' '),
+                    },
+                    {
+                      key: 'actions',
+                      label: 'Actions',
+                      render: (row) => (
+                        <button
+                          className="font-bold text-green-800"
+                          onClick={() => setArchiveAction({ product: row, action: 'restore' })}
+                        >
+                          Restore
+                        </button>
+                      ),
+                    },
+                  ]}
+                />
+                {archive.totalPages > 1 && (
+                  <div className="flex gap-4 text-sm">
+                    <button
+                      disabled={archivePage === 1}
+                      onClick={() => setArchivePage(archivePage - 1)}
+                    >
+                      Previous
+                    </button>
+                    <span>
+                      {archivePage} / {archive.totalPages}
+                    </span>
+                    <button
+                      disabled={archivePage >= archive.totalPages}
+                      onClick={() => setArchivePage(archivePage + 1)}
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        )}
         {activeTab === 'products' && (
           <div className="bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-xs space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -671,10 +760,10 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                     <span
                       className={`font-black text-xs ${
                         row.availableQuantity <= 0
-                            ? 'text-rose-600'
-                            : row.availableQuantity <= 10
-                              ? 'text-amber-600'
-                              : 'text-emerald-700'
+                          ? 'text-rose-600'
+                          : row.availableQuantity <= 10
+                            ? 'text-amber-600'
+                            : 'text-emerald-700'
                       }`}
                     >
                       {row.availableQuantity} units
@@ -686,8 +775,13 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                   label: 'Status',
                   render: (row) => (
                     <OrderStatusBadge
-                      status={row.status === 'pending_approval' ? 'Pending approval' :
-                        row.availableQuantity <= 0 ? 'out_of_stock' : row.status || 'active'}
+                      status={
+                        row.status === 'pending_approval'
+                          ? 'Pending approval'
+                          : row.availableQuantity <= 0
+                            ? 'out_of_stock'
+                            : row.status || 'active'
+                      }
                     />
                   ),
                 },
@@ -705,14 +799,17 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                         <Edit2 className="inline w-3.5 h-3.5" /> Edit Product
                       </button>
                       <button
-                        onClick={() => {
-                          setProductToDelete(row);
-                          setIsDeleteModalOpen(true);
-                        }}
+                        onClick={() => setArchiveAction({ product: row, action: 'archive' })}
+                        className="p-1.5 rounded-lg border border-stone-200 hover:bg-stone-50"
+                      >
+                        <Archive className="inline w-3.5 h-3.5" /> Archive
+                      </button>
+                      <button
+                        onClick={() => setArchiveAction({ product: row, action: 'delete' })}
                         className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 transition cursor-pointer"
                         title="Delete Produce"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="inline w-3.5 h-3.5" /> Delete
                       </button>
                     </div>
                   ),
@@ -1083,15 +1180,20 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
         )}
       </AnimatePresence>
 
-      {/* DELETE CONFIRMATION MODAL */}
+      {/* Product archive and restore confirmation */}
       <AnimatePresence>
-        {isDeleteModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        {archiveAction && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="archive-title"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          >
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setIsDeleteModalOpen(false)}
+              onClick={() => !archiving && setArchiveAction(null)}
               className="fixed inset-0 bg-stone-950/60 backdrop-blur-xs"
             />
             <motion.div
@@ -1104,23 +1206,35 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                 <AlertTriangle className="w-6 h-6" />
               </div>
               <div>
-                <h4 className="font-extrabold text-base text-stone-900">Delete Harvest Item?</h4>
+                <h4 id="archive-title" className="font-extrabold text-base text-stone-900">
+                  <span className="capitalize">{archiveAction.action}</span> “
+                  {archiveAction.product.name}”?
+                </h4>
                 <p className="text-xs text-stone-500 mt-1">
-                  Remove "{productToDelete?.name}" from your catalog?
+                  {archiveAction.action === 'restore'
+                    ? 'This returns the product to its previous status. Active products will be visible to customers.'
+                    : 'This moves the product to Archived products. Stock and order history are preserved, and you can restore it later.'}
                 </p>
+                {archiveAction.error && (
+                  <p role="alert" className="mt-2 text-sm text-rose-700">
+                    {archiveAction.error}
+                  </p>
+                )}
               </div>
               <div className="flex justify-center gap-2 pt-2">
                 <button
-                  onClick={() => setIsDeleteModalOpen(false)}
+                  disabled={archiving}
+                  onClick={() => setArchiveAction(null)}
                   className="px-4 py-2 border border-stone-200 rounded-xl text-xs font-bold text-stone-600 hover:bg-stone-50"
                 >
                   Cancel
                 </button>
                 <button
-                  onClick={handleConfirmDelete}
+                  disabled={archiving}
+                  onClick={handleArchive}
                   className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition shadow-xs"
                 >
-                  Yes, Remove
+                  {archiving ? 'Saving...' : 'Confirm ' + archiveAction.action}
                 </button>
               </div>
             </motion.div>

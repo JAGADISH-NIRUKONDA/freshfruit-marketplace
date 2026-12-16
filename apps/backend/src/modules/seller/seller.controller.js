@@ -104,17 +104,20 @@ export const updateProduct = async (req, res, next) => {
   }
 };
 
-export const deleteProduct = async (req, res, next) => {
+const changeArchive = (restore) => async (req, res, next) => {
   try {
-    const data = await sellerService.deleteSellerProduct(req.user._id, req.params.id);
+    const data = await sellerService.setProductArchive(req.user._id, req.params.id, restore);
     return successResponse(res, {
-      message: 'Product removed from your orchard catalog',
+      message: restore ? 'Product restored' : 'Product archived',
       data,
     });
   } catch (err) {
     next(err);
   }
 };
+
+export const archiveProduct = changeArchive(false);
+export const restoreProduct = changeArchive(true);
 
 export const adjustStock = async (req, res, next) => {
   try {

@@ -77,9 +77,11 @@ const productSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['active', 'inactive', 'pending_approval', 'rejected', 'suspended'],
+      enum: ['active', 'inactive', 'pending_approval', 'rejected', 'suspended', 'archived'],
       default: 'active',
     },
+    archivedAt: Date,
+    statusBeforeArchive: String,
     rejectionReason: {
       type: String,
       default: '',

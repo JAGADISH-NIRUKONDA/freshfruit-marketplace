@@ -75,8 +75,9 @@ export const sellerApi = {
   },
 
   // 3. Products Management
-  async getProducts({ category = 'all', search = '', status = 'all', sort = 'newest' } = {}) {
+  async getProducts({ category = 'all', search = '', status = 'all', sort = 'newest', page = 1 } = {}) {
     const params = new URLSearchParams();
+    params.set('page', page);
     if (category && category !== 'all') params.append('category', category);
     if (search) params.append('search', search);
     if (status && status !== 'all') params.append('status', status);
@@ -121,13 +122,14 @@ export const sellerApi = {
     return json.data?.product;
   },
 
-  async deleteProduct(id) {
-    const res = await fetch(`${API_BASE}/seller/products/${id}`, {
-      method: 'DELETE',
+  async changeArchive(id, action) {
+    const deleting = action === 'delete';
+    const res = await fetch(`${API_BASE}/seller/products/${id}${deleting ? '' : '/' + action}`, {
+      method: deleting ? 'DELETE' : 'PATCH',
       headers: getAuthHeaders(),
     });
     const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Failed to delete product');
+    if (!res.ok) throw new Error(json.message || 'Could not update product');
     return json.data;
   },
 

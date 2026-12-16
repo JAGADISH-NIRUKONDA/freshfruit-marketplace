@@ -366,6 +366,10 @@ export const updateProductStatus = async (productId, status, rejectionReason = '
   const product = await Product.findById(productId);
   if (!product) throw new AppError('Product not found', 404);
 
+  if (product.status === 'archived' || status === 'archived') {
+    throw new AppError('Use the seller archive or restore action', 409);
+  }
+  product.$where = { status: product.status };
   product.status = status;
   if (product.status === 'active') await requirePublishing(product.sellerId);
   if (rejectionReason) product.rejectionReason = rejectionReason;
