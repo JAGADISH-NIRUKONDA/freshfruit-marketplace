@@ -26,6 +26,8 @@ export default function CartCheckoutView({
   const [couponDiscount, setCouponDiscount] = useState(0);
   const [appliedCoupon, setAppliedCoupon] = useState('');
   const [couponError, setCouponError] = useState('');
+  const [priceChanges, setPriceChanges] = useState([]);
+  const [serverTotals, setServerTotals] = useState(null);
   const [addresses, setAddresses] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState('cod');
@@ -64,13 +66,43 @@ export default function CartCheckoutView({
   });
   const hasStockIssues = stockIssues.length > 0;
 
-  const subtotal = cartItems.reduce((acc, item) => {
+  useEffect(() => {
+    const token = localStorage.getItem('freshfruit_jwt') || sessionStorage.getItem('freshfruit_jwt');
+    if (!token || cartItems.length === 0) {
+      setServerTotals(null);
+      setPriceChanges([]);
+      return;
+    }
+    const expectedPrices = {};
+    cartItems.forEach((item) => {
+      const pid = String(item.productId || item.id || item._id || '');
+      if (/^[0-9a-fA-F]{24}$/.test(pid)) {
+        expectedPrices[pid] = item.discountPrice || item.price;
+      }
+    });
+    if (Object.keys(expectedPrices).length === 0) return;
+
+    customerApi
+      .recalculateCart({ couponCode: appliedCoupon, expectedPrices })
+      .then((res) => {
+        if (res && typeof res.subtotal === 'number') {
+          setServerTotals(res);
+          setPriceChanges(res.priceChanges || []);
+          if (res.couponError && appliedCoupon) setCouponError(res.couponError);
+        }
+      })
+      .catch(() => {});
+  }, [cartItems, appliedCoupon]);
+
+  const localSubtotal = cartItems.reduce((acc, item) => {
     const price = item.discountPrice || item.price || 100;
     return acc + price * (item.quantity || 1);
   }, 0);
 
+  const subtotal = serverTotals?.items?.length > 0 ? serverTotals.subtotal : localSubtotal;
+  const effectiveDiscount = serverTotals?.items?.length > 0 && appliedCoupon ? serverTotals.discount : couponDiscount;
   const deliveryCharge = subtotal > 500 || subtotal === 0 ? 0 : 40;
-  const grandTotal = Math.max(0, subtotal - couponDiscount + deliveryCharge);
+  const grandTotal = Math.max(0, subtotal - effectiveDiscount + deliveryCharge);
 
   const handleApplyCoupon = async () => {
     if (!couponCode.trim()) return;
@@ -202,6 +234,11 @@ export default function CartCheckoutView({
             {hasStockIssues && (
               <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl px-4 py-3 text-xs font-bold">
                 Some items exceed available farm stock or are sold out. Adjust quantities before checkout.
+              </div>
+            )}
+            {priceChanges.length > 0 && (
+              <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl px-4 py-3 text-xs font-bold">
+                Live farm prices updated for: {priceChanges.map((p) => `${p.name} (₹${p.previousPrice} → ₹${p.currentPrice})`).join(', ')}
               </div>
             )}
             <div className="bg-white rounded-3xl border border-stone-200/80 p-5 space-y-3 shadow-sm divide-y divide-stone-100">

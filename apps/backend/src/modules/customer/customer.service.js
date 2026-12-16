@@ -13,6 +13,7 @@ import {
   updateCartQuantitySchema,
 } from './customer.validation.js';
 import { AppError } from '../../utils/response.js';
+import { calculateCartTotals } from './cartPricing.js';
 import { Order } from '../admin/models/order.model.js';
 import { Product } from '../admin/models/product.model.js';
 import { Review, Coupon, SupportTicket, Notification } from '../admin/models/platform.model.js';
@@ -319,14 +320,14 @@ export const customerService = {
       if (!product?.sellerId || product.status !== 'active') {
         throw new AppError('This product is unavailable for new orders.', 409);
       }
-      const unitPrice = product.price;
+      const unitPrice = product.discountPrice || product.price;
       const itemSubtotal = unitPrice * item.quantity;
       subtotal += itemSubtotal;
 
       orderItems.push({
         productId: item.productId,
         sellerId: product.sellerId,
-        productName: product?.title || item.productName || 'Farm Fresh Produce',
+        productName: product?.name || product?.title || item.productName || 'Farm Fresh Produce',
         unitPrice,
         unit: product?.unit || item.unit || 'kg',
         quantity: item.quantity,
@@ -336,24 +337,17 @@ export const customerService = {
 
     await requireOrderEligibility(orderItems);
 
-    // Calculate discount from coupon if provided
-    let discount = 0;
-    if (couponCode) {
-      const coupon = await Coupon.findOne({ code: couponCode.toUpperCase(), isActive: true });
-      if (coupon) {
-        if (coupon.type === 'percentage') {
-          discount = Math.round((subtotal * coupon.value) / 100);
-          if (coupon.maxDiscount && discount > coupon.maxDiscount) {
-            discount = coupon.maxDiscount;
-          }
-        } else {
-          discount = coupon.value;
-        }
-      }
-    }
-
-    const deliveryCharge = subtotal > 500 ? 0 : 40;
-    const totalAmount = Math.max(0, subtotal - discount + deliveryCharge);
+    // Authoritative discount + delivery recalculation
+    const coupon = couponCode
+      ? await Coupon.findOne({ code: couponCode.toUpperCase(), isActive: true }).lean()
+      : null;
+    const pricing = calculateCartTotals({
+      items: orderItems.map((i) => ({ ...i, price: i.unitPrice, discountPrice: i.unitPrice })),
+      coupon,
+    });
+    const discount = pricing.discount;
+    const deliveryCharge = pricing.deliveryCharge;
+    const totalAmount = pricing.total;
 
     // Generate unique order number: FF + random 4-6 digits
     const orderNumber = `FF${Math.floor(1000 + Math.random() * 9000)}`;
@@ -485,6 +479,19 @@ export const customerService = {
       issues,
       items: cart.items,
     };
+  },
+
+  async recalculateCart(customerId, { couponCode = '', expectedPrices = {} } = {}) {
+    const cart = await this.getCart(customerId);
+    const coupon = couponCode
+      ? await Coupon.findOne({ code: String(couponCode).trim().toUpperCase(), isActive: true }).lean()
+      : null;
+
+    return calculateCartTotals({
+      items: cart.items,
+      coupon,
+      expectedPrices,
+    });
   },
 
   async addToCart(customerId, param2, param3) {

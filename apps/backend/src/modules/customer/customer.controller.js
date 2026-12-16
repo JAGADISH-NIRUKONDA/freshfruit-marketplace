@@ -68,6 +68,15 @@ export const customerController = {
     }
   },
 
+  async recalculateCart(req, res, next) {
+    try {
+      const data = await customerService.recalculateCart(req.user._id, req.body || {});
+      return successResponse(res, { statusCode: 200, message: 'Cart prices recalculated', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async addToCart(req, res, next) {
     try {
       const data = await customerService.addToCart(req.user._id, req.body.productId, req.body.quantity);
