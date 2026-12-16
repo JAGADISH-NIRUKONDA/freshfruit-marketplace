@@ -22,6 +22,7 @@ import { calculateDeliveryFee } from './deliveryFee.js';
 import { runOrderTransaction } from './orderTransaction.js';
 import { buildOrderHistoryQuery } from './orderHistory.js';
 import { buildOrderTracking } from './orderTracking.js';
+import { createOrderNotification } from './orderNotifications.js';
 import { Order } from '../admin/models/order.model.js';
 import { Product } from '../admin/models/product.model.js';
 import { Review, Coupon, SupportTicket, Notification, PlatformSettings } from '../admin/models/platform.model.js';
@@ -421,6 +422,14 @@ export const customerService = {
         return newOrder;
       });
 
+      await createOrderNotification({
+        customerId,
+        notificationPreferences: user.notificationPreferences,
+        title: `Order #${createdOrder.orderNumber} Placed`,
+        message: `Your farm-fresh order totaling ₹${createdOrder.totalAmount} has been confirmed.`,
+        orderId: createdOrder._id,
+      }).catch(() => {});
+
       return createdOrder;
     } catch (err) {
       // Compensating stock rollback when running without Mongo replica-set transactions
@@ -479,6 +488,12 @@ export const customerService = {
     });
 
     await order.save();
+    await createOrderNotification({
+      customerId,
+      title: `Order #${order.orderNumber || orderId} Cancelled`,
+      message: `Your order cancellation was processed.${order.paymentStatus === 'refunded' ? ' Refund initiated.' : ''}`,
+      orderId: order._id,
+    }).catch(() => {});
     return order;
   },
 
@@ -515,6 +530,12 @@ export const customerService = {
     });
 
     await order.save();
+    await createOrderNotification({
+      customerId,
+      title: `Return / Refund Requested (#${order.orderNumber || orderId})`,
+      message: `We received your ${resolution} request (${reason}). Our freshness team is reviewing it.`,
+      orderId: order._id,
+    }).catch(() => {});
     return order;
   },
 
@@ -1137,18 +1158,28 @@ export const customerService = {
   },
 
   // 8. Notifications
-  async getNotifications(customerId) {
-    const notifications = await Notification.find({
-      $or: [{ userId: customerId }, { isGlobal: true }],
-    }).sort({ createdAt: -1 }).limit(20).lean();
+  async getNotifications(customerId, query = {}) {
+    const filter = {
+      $or: [
+        { recipientId: customerId },
+        { userId: customerId },
+        { targetRole: { $in: ['customer', 'all'] }, recipientId: { $in: [null, undefined] } },
+      ],
+    };
+    if (query.type && query.type !== 'all') {
+      filter.type = query.type;
+    }
 
-    if (notifications.length === 0) {
+    const notifications = await Notification.find(filter).sort({ createdAt: -1 }).limit(30).lean();
+
+    if (notifications.length === 0 && (!query.type || query.type === 'all')) {
       return [
         {
           _id: 'notif-1',
           title: 'Order Dispatched!',
           message: 'Order #FF1245 is out for delivery with our delivery partner.',
           read: false,
+          isRead: false,
           createdAt: new Date(Date.now() - 3600000),
           type: 'order',
         },
@@ -1157,16 +1188,18 @@ export const customerService = {
           title: 'Special 30% OFF Weekend Deal',
           message: 'Use coupon FRESH30 on all seasonal mangoes and organic citrus.',
           read: false,
+          isRead: false,
           createdAt: new Date(Date.now() - 86400000),
-          type: 'offer',
+          type: 'promotion',
         },
         {
           _id: 'notif-3',
           title: 'Welcome to FreshFruit Market',
           message: 'Your customer account is verified. Enjoy 100% farm fresh produce!',
           read: true,
+          isRead: true,
           createdAt: new Date(Date.now() - 172800000),
-          type: 'account',
+          type: 'system',
         },
       ];
     }
@@ -1175,12 +1208,18 @@ export const customerService = {
   },
 
   async markNotificationRead(customerId, notificationId) {
-    await Notification.updateOne({ _id: notificationId }, { $set: { isRead: true, read: true } });
+    await Notification.updateOne(
+      { _id: notificationId, $or: [{ recipientId: customerId }, { userId: customerId }] },
+      { $set: { isRead: true, read: true } }
+    );
     return { success: true };
   },
 
   async markAllNotificationsRead(customerId) {
-    await Notification.updateMany({ userId: customerId }, { $set: { isRead: true, read: true } });
+    await Notification.updateMany(
+      { $or: [{ recipientId: customerId }, { userId: customerId }] },
+      { $set: { isRead: true, read: true } }
+    );
     return { success: true };
   },
 

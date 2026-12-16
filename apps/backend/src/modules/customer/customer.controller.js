@@ -313,7 +313,7 @@ export const customerController = {
   // Notifications
   async getNotifications(req, res, next) {
     try {
-      const data = await customerService.getNotifications(req.user._id);
+      const data = await customerService.getNotifications(req.user._id, req.query);
       return successResponse(res, { statusCode: 200, message: 'Notifications retrieved', data });
     } catch (err) {
       next(err);

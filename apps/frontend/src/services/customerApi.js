@@ -359,8 +359,9 @@ export const customerApi = {
   },
 
   // 8. Notifications
-  async getNotifications() {
-    const res = await fetch(`${API_BASE}/customer/notifications`, {
+  async getNotifications(type = 'all') {
+    const query = type && type !== 'all' ? `?type=${encodeURIComponent(type)}` : '';
+    const res = await fetch(`${API_BASE}/customer/notifications${query}`, {
       headers: getAuthHeaders(),
     });
     const json = await res.json();
