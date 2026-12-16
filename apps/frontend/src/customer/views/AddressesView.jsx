@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { MapPin, Plus, Edit2, Trash2, CheckCircle2, Home, Briefcase, X } from 'lucide-react';
+import { MapPin, Plus, Edit2, Trash2, Home, Briefcase, X, Search } from 'lucide-react';
 import { customerApi } from '../../services/customerApi';
 
 export default function AddressesView() {
@@ -7,12 +7,17 @@ export default function AddressesView() {
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingAddress, setEditingAddress] = useState(null);
+  const [filterLabel, setFilterLabel] = useState('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [banner, setBanner] = useState(null);
+  const [formErrors, setFormErrors] = useState({});
 
   const [formData, setFormData] = useState({
     label: 'Home',
     recipientName: '',
     phone: '',
     street: '',
+    landmark: '',
     city: '',
     state: '',
     pincode: '',
@@ -37,11 +42,13 @@ export default function AddressesView() {
 
   const handleOpenAdd = () => {
     setEditingAddress(null);
+    setFormErrors({});
     setFormData({
       label: 'Home',
       recipientName: '',
       phone: '',
       street: '',
+      landmark: '',
       city: '',
       state: '',
       pincode: '',
@@ -52,11 +59,13 @@ export default function AddressesView() {
 
   const handleOpenEdit = (addr) => {
     setEditingAddress(addr);
+    setFormErrors({});
     setFormData({
       label: addr.label || 'Home',
       recipientName: addr.recipientName || '',
       phone: addr.phone || '',
       street: addr.street || '',
+      landmark: addr.landmark || '',
       city: addr.city || '',
       state: addr.state || '',
       pincode: addr.pincode || '',
@@ -65,18 +74,46 @@ export default function AddressesView() {
     setIsModalOpen(true);
   };
 
+  const validateForm = () => {
+    const errs = {};
+    if (formData.recipientName.trim().length < 2) errs.recipientName = 'Enter recipient name (min 2 chars)';
+    if (!/^\+?[0-9][0-9\s-]{8,16}[0-9]$/.test(formData.phone.trim())) errs.phone = 'Enter valid phone (10–18 digits)';
+    if (formData.street.trim().length < 5) errs.street = 'Street address must be at least 5 chars';
+    if (formData.city.trim().length < 2) errs.city = 'City is required';
+    if (formData.state.trim().length < 2) errs.state = 'State is required';
+    if (!/^[A-Za-z0-9\s-]{4,10}$/.test(formData.pincode.trim())) errs.pincode = 'Valid 4–10 char pincode required';
+    return errs;
+  };
+
   const handleSave = async (e) => {
     e.preventDefault();
+    const errs = validateForm();
+    if (Object.keys(errs).length > 0) {
+      setFormErrors(errs);
+      return;
+    }
     try {
+      const payload = {
+        ...formData,
+        recipientName: formData.recipientName.trim(),
+        phone: formData.phone.trim(),
+        street: formData.street.trim(),
+        landmark: formData.landmark.trim(),
+        city: formData.city.trim(),
+        state: formData.state.trim(),
+        pincode: formData.pincode.trim(),
+      };
       if (editingAddress) {
-        await customerApi.updateAddress(editingAddress._id, formData);
+        await customerApi.updateAddress(editingAddress._id, payload);
+        setBanner({ type: 'success', text: 'Address updated successfully.' });
       } else {
-        await customerApi.addAddress(formData);
+        await customerApi.addAddress(payload);
+        setBanner({ type: 'success', text: 'New address saved to your address book.' });
       }
       setIsModalOpen(false);
       await fetchAddresses();
     } catch (err) {
-      alert(err.message || 'Failed to save address');
+      setBanner({ type: 'error', text: err.message || 'Failed to save address' });
     }
   };
 
@@ -84,20 +121,33 @@ export default function AddressesView() {
     if (!window.confirm('Delete this address?')) return;
     try {
       await customerApi.deleteAddress(id);
+      setBanner({ type: 'success', text: 'Address removed.' });
       await fetchAddresses();
     } catch (err) {
-      alert(err.message || 'Failed to delete address');
+      setBanner({ type: 'error', text: err.message || 'Failed to delete address' });
     }
   };
 
   const handleSetDefault = async (id) => {
     try {
       await customerApi.setDefaultAddress(id);
+      setBanner({ type: 'success', text: 'Default delivery address updated.' });
       await fetchAddresses();
     } catch (err) {
-      alert(err.message || 'Failed to set default address');
+      setBanner({ type: 'error', text: err.message || 'Failed to set default address' });
     }
   };
+
+  const filteredAddresses = addresses.filter((addr) => {
+    const matchesLabel = filterLabel === 'All' || addr.label === filterLabel;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesQuery =
+      !q ||
+      [addr.recipientName, addr.street, addr.city, addr.pincode, addr.landmark]
+        .filter(Boolean)
+        .some((v) => v.toLowerCase().includes(q));
+    return matchesLabel && matchesQuery;
+  });
 
   return (
     <div className="space-y-6 text-left">
@@ -108,18 +158,64 @@ export default function AddressesView() {
             <h2 className="text-xl font-black text-stone-900">Delivery Addresses</h2>
           </div>
           <p className="text-xs text-stone-500 mt-0.5">
-            Manage your doorstep drop-off destinations
+            Manage your doorstep drop-off destinations ({addresses.length}/10 saved)
           </p>
         </div>
 
         <button
           onClick={handleOpenAdd}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0a3d24] text-white text-xs font-bold hover:bg-[#072c1a] transition cursor-pointer shadow-xs"
+          disabled={addresses.length >= 10}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0a3d24] text-white text-xs font-bold hover:bg-[#072c1a] disabled:opacity-50 transition cursor-pointer shadow-xs"
         >
           <Plus className="w-4 h-4" />
           <span>Add New Address</span>
         </button>
       </div>
+
+      {banner && (
+        <div
+          className={`px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between ${
+            banner.type === 'success'
+              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+              : 'bg-rose-50 text-rose-700 border border-rose-200'
+          }`}
+        >
+          <span>{banner.text}</span>
+          <button onClick={() => setBanner(null)} className="cursor-pointer opacity-70 hover:opacity-100">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {addresses.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            {['All', 'Home', 'Work', 'Other'].map((lbl) => (
+              <button
+                key={lbl}
+                onClick={() => setFilterLabel(lbl)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition ${
+                  filterLabel === lbl
+                    ? 'bg-[#0a3d24] text-white'
+                    : 'bg-white border border-stone-200 text-stone-600 hover:bg-stone-50'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search city, street, pincode..."
+              className="w-full pl-8 pr-3 py-2 rounded-xl bg-white border border-stone-200 text-xs focus:outline-none focus:border-emerald-600"
+            />
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -143,7 +239,7 @@ export default function AddressesView() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {addresses.map((addr) => (
+          {filteredAddresses.map((addr) => (
             <div
               key={addr._id}
               className={`bg-white rounded-3xl border p-5 space-y-3 shadow-xs relative transition ${
@@ -182,6 +278,7 @@ export default function AddressesView() {
               <div className="text-xs space-y-1 text-stone-600">
                 <p className="font-bold text-stone-900">{addr.recipientName}</p>
                 <p>{addr.street}</p>
+                {addr.landmark && <p className="text-stone-500">Landmark: {addr.landmark}</p>}
                 <p>
                   {addr.city}, {addr.state} - {addr.pincode}
                 </p>
@@ -216,7 +313,7 @@ export default function AddressesView() {
               {editingAddress ? 'Edit Address' : 'Add New Address'}
             </h3>
 
-            <form onSubmit={handleSave} className="space-y-3 text-xs">
+            <form onSubmit={handleSave} noValidate className="space-y-3 text-xs">
               <div>
                 <label className="block text-[11px] font-bold text-stone-700 mb-1">
                   Address Type / Label
@@ -244,6 +341,7 @@ export default function AddressesView() {
                     onChange={(e) => setFormData({ ...formData, recipientName: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:border-emerald-600"
                   />
+                  {formErrors.recipientName && <p className="text-[10px] text-rose-600 mt-0.5">{formErrors.recipientName}</p>}
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-stone-700 mb-1">
@@ -256,18 +354,33 @@ export default function AddressesView() {
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:border-emerald-600"
                   />
+                  {formErrors.phone && <p className="text-[10px] text-rose-600 mt-0.5">{formErrors.phone}</p>}
                 </div>
               </div>
 
               <div>
                 <label className="block text-[11px] font-bold text-stone-700 mb-1">
-                  Street Address & Landmark
+                  Street Address
                 </label>
                 <input
                   type="text"
                   required
                   value={formData.street}
                   onChange={(e) => setFormData({ ...formData, street: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:border-emerald-600"
+                />
+                {formErrors.street && <p className="text-[10px] text-rose-600 mt-0.5">{formErrors.street}</p>}
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                  Landmark (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={formData.landmark}
+                  onChange={(e) => setFormData({ ...formData, landmark: e.target.value })}
+                  placeholder="Near park, metro station, etc."
                   className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:border-emerald-600"
                 />
               </div>
@@ -282,6 +395,7 @@ export default function AddressesView() {
                     onChange={(e) => setFormData({ ...formData, city: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:border-emerald-600"
                   />
+                  {formErrors.city && <p className="text-[10px] text-rose-600 mt-0.5">{formErrors.city}</p>}
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-stone-700 mb-1">State</label>
@@ -292,6 +406,7 @@ export default function AddressesView() {
                     onChange={(e) => setFormData({ ...formData, state: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:border-emerald-600"
                   />
+                  {formErrors.state && <p className="text-[10px] text-rose-600 mt-0.5">{formErrors.state}</p>}
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-stone-700 mb-1">Pincode</label>
@@ -302,6 +417,7 @@ export default function AddressesView() {
                     onChange={(e) => setFormData({ ...formData, pincode: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:border-emerald-600"
                   />
+                  {formErrors.pincode && <p className="text-[10px] text-rose-600 mt-0.5">{formErrors.pincode}</p>}
                 </div>
               </div>
 
