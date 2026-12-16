@@ -50,6 +50,14 @@ export const marketplaceApi = {
     return json.data?.categories || [];
   },
 
+  async getProductsByCategory(slug, { page = 1, limit = 24 } = {}) {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    const res = await fetch(`${API_BASE}/categories/${encodeURIComponent(slug)}/products?${params.toString()}`);
+    if (!res.ok) throw new Error('Failed to fetch category products');
+    const json = await res.json();
+    return json.data || { category: null, products: [], total: 0 };
+  },
+
   // Farmers Directory
   async getFarmers() {
     const res = await fetch(`${API_BASE}/farmers`);

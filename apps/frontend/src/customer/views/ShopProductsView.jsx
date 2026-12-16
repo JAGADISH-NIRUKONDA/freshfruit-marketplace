@@ -41,6 +41,10 @@ export default function ShopProductsView({
   const [addedIds, setAddedIds] = useState([]);
 
   useEffect(() => {
+    setSelectedCategory(initialCategory);
+  }, [initialCategory]);
+
+  useEffect(() => {
     setSearchQuery(initialSearch);
     setDebouncedSearch(initialSearch);
   }, [initialSearch]);
@@ -111,14 +115,42 @@ export default function ShopProductsView({
     }, 1500);
   };
 
-  const allCategoryPills = [
-    { id: 'all', name: 'All Produce', icon: '🧺' },
-    { id: 'fruits', name: 'Fresh Fruits', icon: '🍎' },
-    { id: 'vegetables', name: 'Farm Vegetables', icon: '🥕' },
-    { id: 'citrus', name: 'Citrus & Berries', icon: '🍊' },
-    { id: 'greens', name: 'Organic Greens', icon: '🥬' },
-    { id: 'tropical', name: 'Exotic & Tropical', icon: '🥭' },
+  const fallbackCategoryPills = [
+    { id: 'all', slug: 'all', name: 'All Produce', icon: '🧺' },
+    { id: 'fruits', slug: 'fruits', name: 'Fresh Fruits', icon: '🍎' },
+    { id: 'vegetables', slug: 'vegetables', name: 'Farm Vegetables', icon: '🥕' },
+    { id: 'citrus', slug: 'citrus', name: 'Citrus & Berries', icon: '🍊' },
+    { id: 'greens', slug: 'greens', name: 'Organic Greens', icon: '🥬' },
+    { id: 'tropical', slug: 'tropical', name: 'Exotic & Tropical', icon: '🥭' },
   ];
+
+  const categoryIconMap = {
+    fruits: '🍎',
+    vegetables: '🥕',
+    citrus: '🍊',
+    'herbs-microgreens': '🥬',
+    greens: '🥬',
+    tropical: '🥭',
+    berries: '🍓',
+    organic: '🌿',
+  };
+
+  const categoryPills =
+    categories.length > 0
+      ? [
+          { id: 'all', slug: 'all', name: 'All Produce', icon: '🧺' },
+          ...categories.map((c) => ({
+            id: c.slug || c._id,
+            slug: c.slug || c._id,
+            name: c.name,
+            description: c.description,
+            productCount: c.productCount,
+            icon: categoryIconMap[c.slug] || '🌱',
+          })),
+        ]
+      : fallbackCategoryPills;
+
+  const activeCategoryObj = categoryPills.find((c) => c.id === selectedCategory);
 
   return (
     <div className="space-y-6 text-left">
@@ -242,7 +274,7 @@ export default function ShopProductsView({
 
         {/* Category Filter Pills */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-          {allCategoryPills.map((cat) => {
+          {categoryPills.map((cat) => {
             const isSelected = selectedCategory === cat.id;
             return (
               <button
@@ -256,10 +288,39 @@ export default function ShopProductsView({
               >
                 <span>{cat.icon}</span>
                 <span>{cat.name}</span>
+                {typeof cat.productCount === 'number' && (
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                      isSelected ? 'bg-white/20 text-white' : 'bg-white text-stone-500'
+                    }`}
+                  >
+                    {cat.productCount}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
+
+        {selectedCategory !== 'all' && activeCategoryObj && (
+          <div className="flex items-center justify-between px-4 py-2.5 rounded-2xl bg-[#f4f8f5] border border-emerald-100 text-xs">
+            <div>
+              <span className="font-extrabold text-[#0a3d24]">
+                {activeCategoryObj.icon} {activeCategoryObj.name}
+              </span>
+              {activeCategoryObj.description && (
+                <span className="text-stone-500 ml-2">— {activeCategoryObj.description}</span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedCategory('all')}
+              className="text-emerald-700 font-bold hover:underline cursor-pointer"
+            >
+              Show All
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Products Grid */}

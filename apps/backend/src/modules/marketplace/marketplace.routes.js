@@ -5,7 +5,7 @@ import { FarmerProfile } from '../admin/models/farmerprofile.model.js';
 import { Review } from '../admin/models/platform.model.js';
 import { User } from '../auth/user.model.js';
 import { successResponse, errorResponse } from '../../utils/response.js';
-import { buildProductSearchFilter, escapeRegex } from './marketplace.search.js';
+import { buildProductSearchFilter, escapeRegex, resolveCategoryFilter } from './marketplace.search.js';
 
 const router = Router();
 
@@ -22,22 +22,20 @@ router.get('/products', async (req, res, next) => {
     const filter = buildProductSearchFilter({ search, organic, minRating, grade });
 
     // Category filter by slug, organic flag, or ID
-    if (category && category !== 'all') {
-      if (category === 'organic') {
-        filter.isOrganic = true;
-      } else {
-        const catDoc = await Category.findOne({
-          $or: [
-            { slug: category },
-            { slug: category === 'greens' ? 'herbs-microgreens' : category },
-            { _id: category.match(/^[0-9a-fA-F]{24}$/) ? category : null },
-          ],
-        });
-        if (catDoc) {
-          filter.categoryId = catDoc._id;
-        }
-      }
+    const catResolved = await resolveCategoryFilter(category, Category);
+    if (!catResolved.matched) {
+      return successResponse(res, {
+        message: 'Active products retrieved successfully',
+        data: {
+          products: [],
+          total: 0,
+          page: Math.max(parseInt(page, 10) || 1, 1),
+          limit: Math.min(Math.max(parseInt(limit, 10) || 12, 1), 50),
+          totalPages: 0,
+        },
+      });
     }
+    Object.assign(filter, catResolved.filter);
 
     let sortOption = { rating: -1, createdAt: -1 };
     if (sort === 'price_asc') sortOption = { price: 1 };
@@ -273,6 +271,51 @@ router.get('/categories', async (req, res, next) => {
     return successResponse(res, {
       message: 'Categories retrieved successfully',
       data: { categories: enriched },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * GET /api/v1/categories/:slug/products
+ * Dedicated category-based product browsing endpoint
+ */
+router.get('/categories/:slug/products', async (req, res, next) => {
+  try {
+    const { slug } = req.params;
+    const catResolved = await resolveCategoryFilter(slug, Category);
+    if (!catResolved.matched) {
+      return errorResponse(res, { statusCode: 404, message: 'Category not found' });
+    }
+
+    const { limit = 20, page = 1 } = req.query;
+    const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 12, 1), 50);
+    const parsedPage = Math.max(parseInt(page, 10) || 1, 1);
+    const skip = (parsedPage - 1) * parsedLimit;
+    const filter = { status: 'active', ...catResolved.filter };
+
+    const [products, total] = await Promise.all([
+      Product.find(filter)
+        .populate('categoryId', 'name slug image')
+        .populate('sellerId', 'name')
+        .sort({ rating: -1, createdAt: -1 })
+        .skip(skip)
+        .limit(parsedLimit)
+        .lean(),
+      Product.countDocuments(filter),
+    ]);
+
+    return successResponse(res, {
+      message: 'Category products retrieved successfully',
+      data: {
+        category: catResolved.categoryDoc || { slug, name: slug === 'organic' ? 'Organic Produce' : 'All Produce' },
+        products,
+        total,
+        page: parsedPage,
+        limit: parsedLimit,
+        totalPages: Math.ceil(total / parsedLimit),
+      },
     });
   } catch (error) {
     next(error);
