@@ -13,7 +13,6 @@ import {
   Trash2,
   CheckCircle2,
   AlertTriangle,
-  TrendingUp,
   ShieldCheck,
   Search,
   LogOut,
@@ -23,15 +22,6 @@ import {
   X,
   Sparkles,
 } from 'lucide-react';
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from 'recharts';
 import { motion, AnimatePresence } from 'framer-motion';
 import DashboardLayout from '../components/dashboard/DashboardLayout';
 import StatCard from '../components/dashboard/StatCard';
@@ -42,35 +32,146 @@ import SellerOnboarding from './SellerOnboarding';
 import SellerDocuments from './SellerDocuments';
 import { sellerApi } from '../services/sellerApi';
 
-const SALES_DATA = [
-  { month: 'Jun', sales: 18000 },
-  { month: 'Jul', sales: 24000 },
-  { month: 'Aug', sales: 29000 },
-  { month: 'Sep', sales: 38000 },
-  { month: 'Oct', sales: 42600 },
-  { month: 'Nov', sales: 36000 },
-];
+function SellerOverview({ stats, error, refresh, navigate, products, restock }) {
+  if (error)
+    return (
+      <div role="alert" className="rounded-2xl bg-red-50 p-5 text-red-800">
+        Could not load dashboard statistics.{' '}
+        <button className="font-bold underline" onClick={refresh}>
+          Retry
+        </button>
+      </div>
+    );
+  if (!stats) return <p role="status">Loading dashboard statistics...</p>;
+  const attention = products
+    .filter(
+      (p) =>
+        p.availableQuantity === 0 ||
+        (p.status === 'active' && p.availableQuantity > 0 && p.availableQuantity <= 10)
+    )
+    .slice(0, 3);
 
-const TOP_PRODUCTS = [
-  {
-    name: 'Mangoes',
-    salesKg: '86 kg',
-    revenue: '₹28,500',
-    image: 'https://images.unsplash.com/photo-1553279768-865429fa0078?w=200&auto=format&fit=crop&q=80',
-  },
-  {
-    name: 'Apples',
-    salesKg: '72 kg',
-    revenue: '₹14,400',
-    image: 'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?w=200&auto=format&fit=crop&q=80',
-  },
-  {
-    name: 'Bananas',
-    salesKg: '64 kg',
-    revenue: '₹6,400',
-    image: 'https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?w=200&auto=format&fit=crop&q=80',
-  },
-];
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-black">Sales overview</h2>
+        <button onClick={refresh} className="text-sm font-bold text-green-800">
+          Refresh
+        </button>
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <StatCard
+          icon={IndianRupee}
+          label="Total sales revenue"
+          value={stats.totalRevenue}
+          prefix="₹"
+          theme="green"
+          subtitle="Delivered items before order discounts"
+        />
+        <StatCard
+          icon={ShoppingBag}
+          label="Total orders"
+          value={stats.totalOrders}
+          theme="purple"
+        />
+        <StatCard
+          icon={CheckCircle2}
+          label="Completed orders"
+          value={stats.completedOrders}
+          theme="green"
+        />
+        <StatCard icon={Package} label="Total products" value={stats.totalProducts} theme="blue" />
+        <StatCard
+          icon={Sprout}
+          label="Active products"
+          value={stats.activeProducts}
+          theme="green"
+        />
+        <StatCard
+          icon={Package}
+          label="Pending products"
+          value={stats.pendingProducts}
+          theme="yellow"
+        />
+        <StatCard
+          icon={ShoppingBag}
+          label="Pending orders"
+          value={stats.pendingOrders}
+          theme="yellow"
+        />
+        <StatCard
+          icon={Boxes}
+          label="Low stock"
+          value={stats.lowStockProducts}
+          theme="yellow"
+          subtitle="Active products with 1–10 units"
+        />
+        <StatCard
+          icon={AlertTriangle}
+          label="Out of stock"
+          value={stats.outOfStockProducts}
+          theme="orange"
+        />
+      </div>
+      <section className="rounded-3xl border border-stone-200 bg-white p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-black">Recent orders</h3>
+        </div>
+        <DataTable
+          data={stats.recentOrders}
+          emptyMessage="No orders yet. Your latest orders will appear here."
+          columns={[
+            { key: 'orderNumber', label: 'Order' },
+            {
+              key: 'createdAt',
+              label: 'Date',
+              render: (row) => new Date(row.createdAt).toLocaleDateString('en-IN'),
+            },
+            { key: 'quantity', label: 'Units' },
+            {
+              key: 'subtotal',
+              label: 'Your subtotal',
+              render: (row) =>
+                row.subtotal.toLocaleString('en-IN', { style: 'currency', currency: 'INR' }),
+            },
+            {
+              key: 'status',
+              label: 'Status',
+              render: (row) => <OrderStatusBadge status={row.status} />,
+            },
+          ]}
+        />
+      </section>
+      <section className="rounded-3xl border border-stone-200 bg-white p-5">
+        <div className="flex items-center justify-between">
+          <h3 className="font-black">{stats.totalProducts ? 'Inventory' : 'No products yet'}</h3>
+          <button
+            className="text-sm font-bold text-green-800"
+            onClick={() => navigate(stats.totalProducts ? 'inventory' : 'products')}
+          >
+            {stats.totalProducts ? 'Manage inventory' : 'View catalog'}
+          </button>
+        </div>
+        {attention.map((product) => (
+          <div
+            key={product.id || product._id}
+            className="mt-3 flex items-center justify-between gap-2 text-sm"
+          >
+            <span>
+              {product.name} · {product.availableQuantity} units left
+            </span>
+            <button
+              className="font-bold text-green-800"
+              onClick={() => restock(product.id || product._id, 20)}
+            >
+              +20 units
+            </button>
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}
 
 export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketplace }) {
   // Navigation tabs
@@ -79,6 +180,17 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
   // Data states
   const [stats, setStats] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [statsError, setStatsError] = useState(false);
+  const [statsVersion, refreshStats] = React.useReducer(n => n + 1, 0);
+  useEffect(() => {
+    let current = true;
+    setStats(null);
+    setStatsError(false);
+    sellerApi.getStats()
+      .then(data => { if (current) setStats(data); })
+      .catch(() => { if (current) setStatsError(true); });
+    return () => { current = false; };
+  }, [statsVersion]);
   const [account, setAccount] = useState(null);
   const [accountVersion, refreshAccount] = React.useReducer((n) => n + 1, 0);
   useEffect(() => {
@@ -133,14 +245,12 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
   const loadDashboardData = useCallback(async () => {
     setLoading(true);
     try {
-      const [statsData, profileData, productsData, categoriesData] = await Promise.all([
-        sellerApi.getStats().catch(() => null),
+      const [profileData, productsData, categoriesData] = await Promise.all([
         sellerApi.getProfile().catch(() => null),
         sellerApi.getProducts().catch(() => ({ products: [] })),
         sellerApi.getCategories().catch(() => []),
       ]);
 
-      if (statsData) setStats(statsData);
       if (profileData) {
         setProfile(profileData.profile);
         setOwner(profileData.user);
@@ -245,7 +355,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
         showToast(`Listed "${productForm.name}" into your orchard catalog!`);
       }
       setIsProductModalOpen(false);
-      sellerApi.getStats().then(setStats);
+      refreshStats();
     } catch (err) {
       showToast(err.message || 'Operation failed');
       refreshAccount();
@@ -262,7 +372,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
       showToast(`Removed "${productToDelete.name}" from catalog`);
       setIsDeleteModalOpen(false);
       setProductToDelete(null);
-      sellerApi.getStats().then(setStats);
+      refreshStats();
     } catch (err) {
       showToast(err.message || 'Failed to delete product');
     }
@@ -277,7 +387,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
         )
       );
       showToast(`Inventory updated to ${updated.availableQuantity} units`);
-      sellerApi.getStats().then(setStats);
+      refreshStats();
     } catch (err) {
       showToast(err.message || 'Stock adjustment failed');
     }
@@ -326,9 +436,9 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'products', label: 'My Products', icon: Package, badge: products.length || 58 },
+    { id: 'products', label: 'My Products', icon: Package, badge: stats?.totalProducts },
     { id: 'add_product', label: '+ Add Product', icon: Plus },
-    { id: 'orders', label: 'Orders', icon: ShoppingBag, badge: 436 },
+    { id: 'orders', label: 'Orders', icon: ShoppingBag, badge: stats?.totalOrders },
     { id: 'inventory', label: 'Inventory', icon: Boxes },
     { id: 'earnings', label: 'Earnings', icon: IndianRupee },
     { id: 'reviews', label: 'Reviews', icon: Star },
@@ -345,7 +455,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
     }
   };
 
-  const sellerDisplayName = profile?.farmName || sellerUser?.name || 'Raju Farms';
+  const sellerDisplayName = profile?.farmName || sellerUser?.name || 'Seller';
 
   return (
     <DashboardLayout
@@ -366,7 +476,6 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
       title="Seller Dashboard"
       subtitle="Manage your products, orders and sales"
       searchPlaceholder="Search harvests, order numbers..."
-      unreadNotifications={3}
     >
       {/* Toast Notification */}
       <AnimatePresence>
@@ -406,202 +515,11 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
           )}
         </section>
         {/* ========================================================= */}
-        {/* TAB 1: OVERVIEW & DASHBOARD (Matching Collage Image)      */}
-        {/* ========================================================= */}
-        {(activeTab === 'dashboard' || activeTab === 'overview') && (
-          <div className="space-y-6">
-            {/* 1. TOP 4 KPI CARDS matching collage exactly */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-              <StatCard
-                icon={IndianRupee}
-                label="Total Sales"
-                value={124500}
-                prefix="₹"
-                theme="green"
-                trend="▲ 12%"
-              />
-              <StatCard
-                icon={ShoppingBag}
-                label="Orders"
-                value={436}
-                theme="purple"
-                trend="▲ 8%"
-              />
-              <StatCard
-                icon={Sprout}
-                label="Products"
-                value={products.length || 58}
-                theme="green"
-              />
-              <StatCard
-                icon={Star}
-                label="Rating"
-                value="4.8"
-                theme="yellow"
-                subtitle="(312 reviews)"
-              />
-            </div>
-
-            {/* 2. SALES PERFORMANCE BAR CHART & TOP SELLING PRODUCTS */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* Sales Performance Bar Chart (8 cols) */}
-              <div className="lg:col-span-8 bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-xs">
-                <div className="flex items-center justify-between mb-4">
-                  <div>
-                    <h3 className="text-base font-black text-stone-900 tracking-tight">
-                      Sales Performance
-                    </h3>
-                    <p className="text-xs text-stone-500 font-medium">
-                      Monthly gross revenue from verified farm dispatches
-                    </p>
-                  </div>
-                  <div className="px-3 py-1 rounded-full bg-[#16A34A] text-white text-xs font-bold shadow-xs">
-                    ₹42,600
-                  </div>
-                </div>
-
-                <div className="h-64 sm:h-72 w-full pt-2">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={SALES_DATA}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                      <XAxis dataKey="month" tick={{ fontSize: 11 }} stroke="#94a3b8" />
-                      <YAxis
-                        tick={{ fontSize: 11 }}
-                        stroke="#94a3b8"
-                        tickFormatter={(val) => `₹${val / 1000}k`}
-                      />
-                      <Tooltip
-                        formatter={(val) => [`₹${Number(val).toLocaleString('en-IN')}`, 'Gross Sales']}
-                        contentStyle={{
-                          borderRadius: '16px',
-                          border: '1px solid #e2e8f0',
-                          boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
-                        }}
-                      />
-                      <Bar dataKey="sales" fill="#16A34A" radius={[8, 8, 0, 0]} isAnimationActive={false} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-
-              {/* Top Selling Products List (4 cols) */}
-              <div className="lg:col-span-4 bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-xs flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-base font-black text-stone-900 tracking-tight">
-                      Top Selling Products
-                    </h3>
-                    <button
-                      onClick={() => setActiveTab('products')}
-                      className="text-xs font-bold text-emerald-700 hover:underline"
-                    >
-                      View All
-                    </button>
-                  </div>
-
-                  <div className="space-y-4">
-                    {TOP_PRODUCTS.map((prod, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between p-3 rounded-2xl bg-stone-50/70 border border-stone-200/70 hover:bg-emerald-50/50 transition"
-                      >
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={prod.image}
-                            alt={prod.name}
-                            className="w-11 h-11 rounded-xl object-cover border border-stone-200"
-                          />
-                          <div>
-                            <p className="text-xs font-bold text-stone-900">{prod.name}</p>
-                            <p className="text-[11px] text-stone-500 font-medium">
-                              {prod.revenue} generated
-                            </p>
-                          </div>
-                        </div>
-                        <span className="text-xs font-black text-emerald-800 bg-emerald-100/80 px-2.5 py-1 rounded-full">
-                          {prod.salesKg}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="mt-4 pt-4 border-t border-stone-100">
-                  <button
-                    onClick={handleOpenCreateModal}
-                    disabled={!account?.eligible}
-                    className="w-full py-2.5 rounded-full bg-[#064E2B] hover:bg-[#04331C] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer shadow-xs"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>List New Produce</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* 3. LOW STOCK & INVENTORY ATTENTION TABLE */}
-            <div className="bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-xs">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h3 className="text-base font-black text-stone-900 tracking-tight">
-                    Inventory Attention Needed
-                  </h3>
-                  <p className="text-xs text-stone-500">
-                    Produce low in stock (&le; 10 units) requiring immediate crate restock
-                  </p>
-                </div>
-                <button
-                  onClick={() => setActiveTab('inventory')}
-                  className="text-xs font-bold text-emerald-700 hover:underline"
-                >
-                  Manage All Inventory &rarr;
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                {products.filter((p) => (p.availableQuantity || 0) <= 10).slice(0, 3).length > 0 ? (
-                  products
-                    .filter((p) => (p.availableQuantity || 0) <= 10)
-                    .slice(0, 3)
-                    .map((prod) => (
-                      <div
-                        key={prod.id || prod._id}
-                        className="p-3.5 rounded-2xl bg-amber-50/50 border border-amber-200 flex items-center justify-between gap-3"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <img
-                            src={prod.image || 'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?w=200&auto=format&fit=crop&q=80'}
-                            alt={prod.name}
-                            className="w-10 h-10 rounded-xl object-cover shrink-0"
-                          />
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-stone-900 truncate">{prod.name}</p>
-                            <p className="text-[10px] text-amber-900 font-semibold">
-                              {prod.availableQuantity || 0} units remaining
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => handleAdjustStock(prod.id || prod._id, 20)}
-                          className="px-2.5 py-1 bg-white hover:bg-stone-50 border border-amber-300 rounded-lg text-xs font-bold text-emerald-800 transition cursor-pointer shrink-0"
-                        >
-                          +20
-                        </button>
-                      </div>
-                    ))
-                ) : (
-                  <div className="col-span-full p-6 text-center bg-emerald-50/50 rounded-2xl border border-emerald-100">
-                    <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto mb-1.5" />
-                    <p className="text-xs font-bold text-stone-800">Healthy Stock Levels</p>
-                    <p className="text-[11px] text-stone-500">All current harvests have sufficient crates available.</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+        {['dashboard', 'overview', 'orders'].includes(activeTab) && (
+          <SellerOverview stats={stats} error={statsError} refresh={refreshStats}
+            navigate={setActiveTab} products={products} restock={handleAdjustStock} />
         )}
 
-        {/* ========================================================= */}
         {/* TAB 2: MY PRODUCTS (FULL CATALOG CRUD)                    */}
         {/* ========================================================= */}
         {activeTab === 'products' && (

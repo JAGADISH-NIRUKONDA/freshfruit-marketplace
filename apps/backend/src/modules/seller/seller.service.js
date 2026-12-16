@@ -163,6 +163,7 @@ export const getSellerStats = async (sellerUserId) => {
     outOfStockProducts,
     inventoryAgg,
     profile,
+    [orders],
   ] = await Promise.all([
     Product.countDocuments({ sellerId: sellerObjId }),
     Product.countDocuments({ sellerId: sellerObjId, status: 'active' }),
@@ -186,11 +187,72 @@ export const getSellerStats = async (sellerUserId) => {
         },
       },
     ]),
-    FarmerProfile.findOne({ userId: sellerObjId }).lean(),
+    FarmerProfile.findOne({ userId: sellerObjId })
+      .select('rating totalReviews verificationStatus farmName')
+      .lean(),
+    Order.aggregate([
+      { $match: { 'items.sellerId': sellerObjId } },
+      // Keep one row per order, including when this seller supplied multiple items.
+      {
+        $project: {
+          orderNumber: 1,
+          createdAt: 1,
+          status: 1,
+          paymentStatus: 1,
+          items: { $filter: { input: '$items', cond: { $eq: ['$$this.sellerId', sellerObjId] } } },
+        },
+      },
+      {
+        $project: {
+          orderNumber: 1,
+          createdAt: 1,
+          status: 1,
+          paymentStatus: 1,
+          subtotal: { $sum: '$items.subtotal' },
+          quantity: { $sum: '$items.quantity' },
+        },
+      },
+      {
+        $facet: {
+          totals: [
+            {
+              $group: {
+                _id: null,
+                totalOrders: { $sum: 1 },
+                pendingOrders: {
+                  $sum: { $cond: [{ $in: ['$status', ['pending', 'pending_payment']] }, 1, 0] },
+                },
+                completedOrders: { $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, 1, 0] } },
+                totalRevenue: {
+                  $sum: {
+                    $cond: [
+                      {
+                        $and: [
+                          { $eq: ['$status', 'delivered'] },
+                          { $not: [{ $in: ['$paymentStatus', ['failed', 'refunded']] }] },
+                        ],
+                      },
+                      '$subtotal',
+                      0,
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+          recentOrders: [
+            { $sort: { createdAt: -1, _id: -1 } },
+            { $limit: 5 },
+            { $project: { paymentStatus: 0 } },
+          ],
+        },
+      },
+    ]),
   ]);
 
   const unitsAvailable = inventoryAgg[0]?.totalUnitsAvailable || 0;
   const unitsSold = inventoryAgg[0]?.totalUnitsSold || 0;
+  const totals = orders?.totals[0];
 
   return {
     totalProducts,
@@ -200,10 +262,15 @@ export const getSellerStats = async (sellerUserId) => {
     outOfStockProducts,
     totalUnitsAvailable: unitsAvailable,
     totalUnitsSold: unitsSold,
-    farmerRating: profile?.rating || 4.9,
+    totalOrders: totals?.totalOrders ?? 0,
+    pendingOrders: totals?.pendingOrders ?? 0,
+    completedOrders: totals?.completedOrders ?? 0,
+    totalRevenue: Number((totals?.totalRevenue ?? 0).toFixed(2)),
+    recentOrders: orders?.recentOrders ?? [],
+    farmerRating: profile?.rating ?? null,
     totalReviews: profile?.totalReviews || 0,
     verificationStatus: profile?.verificationStatus || 'pending',
-    farmName: profile?.farmName || 'Verified Orchard',
+    farmName: profile?.farmName ?? '',
   };
 };
 

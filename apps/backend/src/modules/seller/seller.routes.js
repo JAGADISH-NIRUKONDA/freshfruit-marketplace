@@ -17,7 +17,7 @@ router.put('/onboarding', authorize('seller'), sellerController.saveOnboarding(f
 router.post('/onboarding/submit', authorize('seller'), sellerController.saveOnboarding(true));
 
 // 2. Dashboard KPIs & Metrics
-router.get('/stats', sellerController.getStats);
+router.get('/stats', authorize('seller'), sellerController.getStats);
 
 // 3. Product Catalog Management (Scoped to Authenticated Seller)
 router.get('/products', sellerController.getProducts);
