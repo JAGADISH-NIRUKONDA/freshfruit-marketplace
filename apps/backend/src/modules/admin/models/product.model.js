@@ -83,6 +83,7 @@ const productSchema = new mongoose.Schema(
     },
     archivedAt: Date,
     submittedAt: Date,
+    csvImport: { type: Boolean, select: false },
     reviewedAt: Date,
     statusBeforeArchive: String,
     rejectionReason: {
@@ -144,6 +145,12 @@ const productSchema = new mongoose.Schema(
 );
 
 productSchema.index({ name: 'text', description: 'text' });
+// Concurrent uploads cannot insert the same name twice. Legacy catalogs may contain variants.
+productSchema.index({ sellerId: 1, name: 1 }, {
+  unique: true,
+  partialFilterExpression: { csvImport: true },
+  collation: { locale: 'en', strength: 2 },
+});
 productSchema.index({ 'images._id': 1 });
 productSchema.index({ status: 1, categoryId: 1, sellerId: 1 });
 

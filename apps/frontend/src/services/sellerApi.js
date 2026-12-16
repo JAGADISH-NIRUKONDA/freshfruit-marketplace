@@ -9,6 +9,21 @@ const getAuthHeaders = () => {
 };
 
 export const sellerApi = {
+  async productCsv(action, file) {
+    const headers = getAuthHeaders();
+    if (file) headers['Content-Type'] = 'text/csv';
+    const res = await fetch(`${API_BASE}/seller/products/${action}`, {
+      method: file ? 'POST' : 'GET',
+      headers,
+      body: file,
+    });
+    if (!res.ok) {
+      const error = await res.json();
+      throw new Error(error.message || 'CSV request failed');
+    }
+    return file ? (await res.json()).data : res.blob();
+  },
+
   async changeProductImage(productId, { file, remove, primary, onProgress }) {
     const headers = getAuthHeaders();
     const path = remove ? '/' + remove : file ? '' : '/' + primary + '/primary';
