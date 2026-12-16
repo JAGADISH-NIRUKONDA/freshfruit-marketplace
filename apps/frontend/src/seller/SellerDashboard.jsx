@@ -260,27 +260,30 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
   // Products filtering & search
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [resubmitting, setResubmitting] = useState(null);
+  const [reviewError, setReviewError] = useState('');
+  const approvalFilter = ['APPROVED', 'PENDING', 'REJECTED'].includes(statusFilter) ? statusFilter : undefined;
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [categoryResults, setCategoryResults] = useState(null);
   const [categoryPage, setCategoryPage] = useState(1);
   useEffect(() => {
-    if (categoryFilter === 'all') return;
+    if (activeTab !== 'products') return;
     let current = true;
     setCategoryResults(null);
-    sellerApi.getProducts({ category: categoryFilter, page: categoryPage })
+    sellerApi.getProducts({ category: categoryFilter, approvalStatus: approvalFilter, page: categoryPage })
       .then(data => {
         if (!current) return;
+        setReviewError('');
         if (categoryPage > data.totalPages) setCategoryPage(data.totalPages);
         else setCategoryResults(data);
       })
       .catch(() => {
         if (current) {
-          setCategoryFilter('all');
-          showToast('Could not filter products by category');
+          setReviewError('Could not load products. Refresh to try again.');
         }
       });
     return () => { current = false; };
-  }, [categoryFilter, categoryPage, statsVersion]);
+  }, [activeTab, categoryFilter, approvalFilter, categoryPage, statsVersion]);
 
   // Modals
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
@@ -353,7 +356,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
 
   // Filtered Products
   const subcategories = categories.find(cat => cat._id === productForm.categoryId)?.subcategories || [];
-  const catalog = categoryFilter === 'all' ? products : categoryResults?.products || [];
+  const catalog = categoryResults?.products || [];
   const filteredProducts = catalog.filter((p) => {
     const matchesSearch =
       !searchQuery ||
@@ -363,7 +366,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
       statusFilter === 'all' ||
       (statusFilter === 'low_stock' && p.availableQuantity > 0 && p.availableQuantity <= 10) ||
       (statusFilter === 'out_of_stock' && p.availableQuantity <= 0) ||
-      p.status === statusFilter;
+      p.approvalStatus === statusFilter;
     return matchesSearch && matchesStatus;
   });
 
@@ -461,6 +464,21 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
       if (saved) refreshStats();
       setImageProgress('');
       setSavingProduct(false);
+    }
+  };
+
+  const handleResubmit = async (id) => {
+    setResubmitting(id);
+    setReviewError('');
+    try {
+      const updated = await sellerApi.resubmitProduct(id);
+      setProducts(prev => prev.map(item => item.id === id ? updated : item));
+      showToast('Product resubmitted for approval.');
+      refreshStats();
+    } catch (err) {
+      setReviewError(err.message);
+    } finally {
+      setResubmitting(null);
     }
   };
 
@@ -756,17 +774,20 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                   ))}
                 </select>
                 <select
+                  aria-label="Filter by approval or stock"
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
+                  onChange={(e) => { setCategoryPage(1); setStatusFilter(e.target.value); }}
                   className="px-3 py-1.5 rounded-full bg-stone-100 border border-stone-200 text-xs font-bold text-stone-700"
                 >
                   <option value="all">All Statuses</option>
-                  <option value="active">Active</option>
-                  <option value="pending_approval">Pending approval</option>
+                  <option value="APPROVED">Approved</option>
+                  <option value="PENDING">Pending approval</option>
+                  <option value="REJECTED">Rejected</option>
                   <option value="low_stock">Low Stock (&le;10)</option>
                   <option value="out_of_stock">Out of Stock</option>
                 </select>
 
+                <button className="text-xs font-bold text-green-800" onClick={refreshStats}>Refresh</button>
                 <button
                   onClick={handleOpenCreateModal}
                   disabled={!account?.eligible}
@@ -778,6 +799,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
               </div>
             </div>
 
+            {reviewError && <p role="alert" className="text-sm text-rose-700">{reviewError}</p>}
             <DataTable
               columns={[
                 {
@@ -834,18 +856,20 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                   ),
                 },
                 {
-                  key: 'status',
-                  label: 'Status',
+                  key: 'approvalStatus',
+                  label: 'Approval',
                   render: (row) => (
-                    <OrderStatusBadge
-                      status={
-                        row.status === 'pending_approval'
-                          ? 'Pending approval'
-                          : row.availableQuantity <= 0
-                            ? 'out_of_stock'
-                            : row.status || 'active'
-                      }
-                    />
+                    <div className="min-w-40 space-y-1">
+                      <span className={`inline-block rounded-full px-2 py-1 text-xs font-bold ${
+                        row.approvalStatus === 'APPROVED' ? 'bg-green-100 text-green-800' :
+                        row.approvalStatus === 'REJECTED' ? 'bg-rose-100 text-rose-800' :
+                        'bg-amber-100 text-amber-900'
+                      }`}>{row.approvalStatus}</span>
+                      {['inactive', 'suspended'].includes(row.status) && <p>Listing {row.status}</p>}
+                      {row.submittedAt && <p>Submitted {new Date(row.submittedAt).toLocaleDateString()}</p>}
+                      {row.reviewedAt && <p>Reviewed {new Date(row.reviewedAt).toLocaleDateString()}</p>}
+                      {row.rejectionReason && <p className="max-w-60 break-words text-rose-700">Reason — {row.rejectionReason}</p>}
+                    </div>
                   ),
                 },
                 {
@@ -861,6 +885,12 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                       >
                         <Edit2 className="inline w-3.5 h-3.5" /> Edit Product
                       </button>
+                      {row.approvalStatus === 'REJECTED' && (
+                        <button className="rounded-lg bg-green-700 p-2 font-bold text-white disabled:opacity-50"
+                          disabled={!!resubmitting} onClick={() => handleResubmit(row.id)}>
+                          {resubmitting === row.id ? 'Submitting…' : 'Resubmit'}
+                        </button>
+                      )}
                       <button
                         onClick={() => setArchiveAction({ product: row, action: 'archive' })}
                         className="p-1.5 rounded-lg border border-stone-200 hover:bg-stone-50"
@@ -879,9 +909,9 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                 },
               ]}
               data={filteredProducts}
-              emptyMessage={categoryFilter !== 'all' && !categoryResults ? 'Loading products...' : 'No matching products'}
+              emptyMessage={!categoryResults && !reviewError ? 'Loading products...' : 'No matching products'}
             />
-            {categoryFilter !== 'all' && categoryResults?.totalPages > 1 && (
+            {categoryResults?.totalPages > 1 && (
               <div className="flex gap-4 text-sm">
                 <button disabled={categoryPage === 1} onClick={() => setCategoryPage(categoryPage - 1)}>Previous</button>
                 <span>{categoryPage} / {categoryResults.totalPages}</span>

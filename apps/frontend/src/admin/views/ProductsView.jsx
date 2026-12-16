@@ -63,7 +63,10 @@ export default function ProductsView({ subTab, filterStatus = 'all' }) {
 
   const handleUpdateStatus = async (id, newStatus) => {
     try {
-      await adminApi.updateProductStatus(id, newStatus);
+      const reason = newStatus === 'rejected' ? window.prompt('What should the seller correct?') : '';
+      if (reason === null) return;
+      if (newStatus === 'rejected' && !reason.trim()) return alert('Enter a rejection reason.');
+      await adminApi.updateProductStatus(id, newStatus, reason);
       await fetchProducts();
     } catch (err) {
       alert(err.message);
@@ -194,7 +197,15 @@ export default function ProductsView({ subTab, filterStatus = 'all' }) {
 
                   <td className="py-4 px-6 text-right">
                     <div className="flex items-center justify-end gap-1.5">
-                      {p.status !== 'active' && (
+                      {p.status === 'pending_approval' && (
+                        <button
+                          onClick={() => handleUpdateStatus(p._id, 'rejected')}
+                          className="px-2.5 py-1 text-xs font-bold text-rose-800 rounded-lg border border-rose-200"
+                        >
+                          Reject
+                        </button>
+                      )}
+                      {['pending_approval', 'inactive', 'suspended'].includes(p.status) && (
                         <button
                           onClick={() => handleUpdateStatus(p._id, 'active')}
                           className="px-2.5 py-1 text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-lg border border-emerald-200"
