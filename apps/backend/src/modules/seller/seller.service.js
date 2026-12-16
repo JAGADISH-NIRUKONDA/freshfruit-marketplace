@@ -381,13 +381,6 @@ const productFields = z
     harvestDate: z.string().date('Enter a valid harvest date'),
     expiryDate: z.string().date('Enter a valid expiry date'),
     grade: z.enum(['A', 'B', 'C']).optional(),
-    image: z
-      .string()
-      .trim()
-      .url()
-      .regex(/^https?:\/\//i)
-      .or(z.literal(''))
-      .optional(),
     isOrganic: z.boolean().optional(),
     discountPrice: z.number().finite().positive().optional(),
   });
@@ -403,7 +396,7 @@ export const createSellerProduct = async (sellerUserId, body) => {
     const { path, message } = parsed.error.issues[0];
     throw new AppError([path.join('.'), message].filter(Boolean).join(': '), 400);
   }
-  const { image, ...data } = parsed.data;
+  const data = parsed.data;
   const category = await Category.findOne({ _id: data.categoryId, isActive: { $ne: false } });
   if (!category) throw new AppError('Choose an available category', 400);
 
@@ -412,7 +405,7 @@ export const createSellerProduct = async (sellerUserId, body) => {
     sellerId: sellerUserId,
     status: 'pending_approval',
     discountPrice: data.discountPrice ?? data.price,
-    images: image || category.image ? [{ url: image || category.image, isPrimary: true }] : [],
+    images: [],
   });
 
   const populated = await Product.findById(newProduct._id)
@@ -501,16 +494,9 @@ async function saveProductChanges(product, values) {
     let previousValue = product[field];
     if (field === 'categoryId') previousValue = String(product.categoryId);
     if (field === 'harvestDate' || field === 'expiryDate') previousValue = dateOnly(product[field]);
-    if (field === 'image') previousValue = product.images[0]?.url || '';
     if (previousValue === newValue) continue;
     changes.push({ field, previousValue: previousValue ?? null, newValue });
-    if (field === 'image') {
-      updates.images = newValue
-        ? [{ url: newValue, isPrimary: true }, ...product.images.slice(1)]
-        : product.images.slice(1);
-    } else {
-      updates[field] = newValue;
-    }
+    updates[field] = newValue;
   }
   if (!changes.length) return;
   const result = await Product.updateOne(

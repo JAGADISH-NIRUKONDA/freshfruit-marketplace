@@ -135,6 +135,7 @@ const productSchema = new mongoose.Schema(
 );
 
 productSchema.index({ name: 'text', description: 'text' });
+productSchema.index({ 'images._id': 1 });
 productSchema.index({ status: 1, categoryId: 1, sellerId: 1 });
 
 export const Product = mongoose.model('Product', productSchema, 'products');

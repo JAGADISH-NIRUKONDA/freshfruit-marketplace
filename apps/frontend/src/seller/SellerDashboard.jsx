@@ -31,6 +31,7 @@ import DataTable from '../components/dashboard/DataTable';
 import ProfileFields from './ProfileFields';
 import SellerOnboarding from './SellerOnboarding';
 import SellerDocuments from './SellerDocuments';
+import ProductImages, { saveImages } from './ProductImages';
 import { sellerApi } from '../services/sellerApi';
 
 function editValues(product) {
@@ -44,7 +45,6 @@ function editValues(product) {
     grade: product.grade || 'A',
     harvestDate: product.harvestDate?.slice(0, 10) || '',
     expiryDate: product.expiryDate?.slice(0, 10) || '',
-    image: product.image || '',
   };
 }
 
@@ -278,6 +278,8 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
   }, [activeTab, archivePage, archiveVersion]);
 
   // Form State for Create / Edit Product
+  const [gallery, setGallery] = useState([]);
+  const [imageProgress, setImageProgress] = useState('');
   const [productForm, setProductForm] = useState({});
   const [productError, setProductError] = useState('');
   const [savingProduct, setSavingProduct] = useState(false);
@@ -343,6 +345,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
       return;
     }
     setEditingProduct(null);
+    setGallery([]);
     setProductError('');
     setProductForm({
       name: '',
@@ -355,7 +358,6 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
       grade: 'A',
       isOrganic: true,
       description: '',
-      image: '',
     });
     setIsProductModalOpen(true);
   };
@@ -365,6 +367,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
     try {
       const product = await sellerApi.getProductById(row.id || row._id);
       setEditingProduct(product);
+      setGallery(product.images || []);
       setProductForm(editValues(product));
       setIsProductModalOpen(true);
     } catch (err) {
@@ -377,48 +380,53 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
     if (savingProduct) return;
     setProductError('');
     setSavingProduct(true);
+    let saved;
     try {
+      const values = {
+        ...productForm,
+        price: Number(productForm.price),
+        availableQuantity: Number(productForm.availableQuantity),
+      };
       if (editingProduct) {
         const original = editValues(editingProduct);
-        const values = { ...productForm, price: Number(productForm.price),
-          availableQuantity: Number(productForm.availableQuantity) };
         const changes = Object.fromEntries(
           Object.entries(values).filter(([key, value]) => value !== original[key])
         );
-        if (!Object.keys(changes).length) {
+        const changedImages = gallery.length !== editingProduct.images.length ||
+          gallery.some((item, index) => item._id !== editingProduct.images[index]?._id);
+        if (!Object.keys(changes).length && !changedImages) {
           setProductError('No changes to save.');
           return;
         }
-        const updated = await sellerApi.updateProduct(
-          editingProduct.id || editingProduct._id,
-          { ...changes, updatedAt: editingProduct.updatedAt }
-        );
-        setProducts((prev) =>
-          prev.map((p) =>
-            (p.id || p._id) === (editingProduct.id || editingProduct._id) ? updated : p
-          )
-        );
-        showToast(`Updated "${productForm.name}" successfully!`);
+        saved = Object.keys(changes).length
+          ? await sellerApi.updateProduct(editingProduct.id, { ...changes, updatedAt: editingProduct.updatedAt })
+          : editingProduct;
       } else {
-        const created = await sellerApi.createProduct({
-          ...productForm,
-          price: Number(productForm.price),
-          availableQuantity: Number(productForm.availableQuantity),
-        });
-        const refreshed = await sellerApi.getProducts().catch(() => null);
-        setProducts((prev) => refreshed?.products ?? [created, ...prev]);
+        saved = await sellerApi.createProduct(values);
         setSearchQuery('');
         setStatusFilter('all');
         setCategoryFilter('all');
         setActiveTab('products');
-        showToast(`"${created.name}" submitted for approval.`);
       }
+      const updated = await saveImages(saved, gallery, setImageProgress);
+      setProducts(prev => [updated, ...prev.filter(item => item.id !== updated.id)]);
+      showToast(editingProduct ? 'Product and images saved.' : 'Product submitted for approval.');
       setIsProductModalOpen(false);
-      refreshStats();
     } catch (err) {
-      setProductError(err.message || 'Could not save product');
+      if (saved) {
+        const latest = await sellerApi.getProductById(saved.id).catch(() => saved);
+        setEditingProduct(latest);
+        setProductForm(editValues(latest));
+        setGallery(latest.images || []);
+        setProducts(prev => [latest, ...prev.filter(item => item.id !== latest.id)]);
+        setProductError('Product exists. Check the saved images and retry. ' + err.message);
+      } else {
+        setProductError(err.message || 'Could not save product');
+      }
       refreshAccount();
     } finally {
+      if (saved) refreshStats();
+      setImageProgress('');
       setSavingProduct(false);
     }
   };
@@ -1133,16 +1141,8 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                     </div>
                   </div>
 
-                  <div>
-                    <label className="font-bold text-stone-700 block mb-1">Image URL</label>
-                    <input
-                      type="url"
-                      value={productForm.image}
-                      onChange={(e) => setProductForm({ ...productForm, image: e.target.value })}
-                      placeholder="https://images.unsplash.com/..."
-                      className="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-stone-50 text-stone-900"
-                    />
-                  </div>
+                  <ProductImages images={gallery} onChange={setGallery} onError={setProductError} />
+                  {imageProgress && <p role="status" className="font-bold text-green-800">{imageProgress}</p>}
                 </fieldset>
                 {productError && (
                   <p role="alert" className="text-red-700">

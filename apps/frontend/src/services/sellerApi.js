@@ -9,6 +9,37 @@ const getAuthHeaders = () => {
 };
 
 export const sellerApi = {
+  async changeProductImage(productId, { file, remove, primary, onProgress }) {
+    const headers = getAuthHeaders();
+    const path = remove ? '/' + remove : file ? '' : '/' + primary + '/primary';
+    const url = `${API_BASE}/seller/products/${productId}/images${path}`;
+    if (file) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open(remove ? 'PUT' : 'POST', url);
+        xhr.responseType = 'json';
+        xhr.setRequestHeader('Authorization', headers.Authorization);
+        xhr.setRequestHeader('Content-Type', file.type);
+        xhr.upload.onprogress = event => {
+          if (event.lengthComputable) onProgress(Math.round(event.loaded * 100 / event.total));
+        };
+        xhr.onerror = () => reject(new Error('Upload interrupted. Check your connection.'));
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response.data.images);
+          else reject(new Error(xhr.response?.message || 'Image upload failed'));
+        };
+        xhr.send(file);
+      });
+    }
+    const res = await fetch(url, {
+      method: remove ? 'DELETE' : 'PATCH',
+      headers,
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Could not update product images');
+    return json.data.images;
+  },
+
   async getAccountStatus() {
     const res = await fetch(`${API_BASE}/seller/account-status`, {
       headers: getAuthHeaders(),
