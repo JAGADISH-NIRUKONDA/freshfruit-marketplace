@@ -2,6 +2,22 @@ import React, { useState, useEffect } from 'react';
 import { Layers, Plus, Trash2, Edit2, Package } from 'lucide-react';
 import { adminApi } from '../adminApi';
 
+function ParentSelect({ categories, current, form, setForm }) {
+  return (
+    <label className="block text-xs font-bold text-stone-700">
+      Parent category
+      <select value={form.parentId || ''}
+        onChange={e => setForm({ ...form, parentId: e.target.value || null })}
+        className="mt-1 block w-full rounded-xl border border-stone-200 p-2">
+        <option value="">None (top-level category)</option>
+        {categories.filter(cat => !cat.parentId && cat._id !== current).map(cat => (
+          <option key={cat._id} value={cat._id}>{cat.name}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export default function CategoriesView() {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -42,6 +58,7 @@ export default function CategoriesView() {
     setEditModal({ open: true, category: cat });
     setEditFormData({
       name: cat.name || '',
+      parentId: cat.parentId || null,
       slug: cat.slug || '',
       description: cat.description || '',
       image: cat.image || '',
@@ -63,7 +80,7 @@ export default function CategoriesView() {
 
   const handleDelete = async (id, productCount) => {
     if (productCount > 0) {
-      alert(`Cannot delete this category because it has ${productCount} active products.`);
+      alert(`Cannot delete this category because it has ${productCount} linked products.`);
       return;
     }
     if (!window.confirm('Delete this category?')) return;
@@ -114,6 +131,9 @@ export default function CategoriesView() {
               </div>
 
               <div className="p-5 space-y-2">
+                {cat.parentId && <p className="text-xs text-emerald-700">
+                  Subcategory of {categories.find(parent => parent._id === cat.parentId)?.name}
+                </p>}
                 <div className="flex items-center justify-between">
                   <h3 className="font-extrabold text-stone-900 text-base">{cat.name}</h3>
                   <code className="text-[10px] bg-stone-100 px-2 py-0.5 rounded font-mono text-stone-600">
@@ -149,9 +169,10 @@ export default function CategoriesView() {
       {/* Add Modal */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-4">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-black text-stone-900">Add New Produce Category</h3>
             <form onSubmit={handleCreate} className="space-y-3.5">
+              <ParentSelect categories={categories} form={formData} setForm={setFormData} />
               <div>
                 <label className="text-xs font-bold text-stone-700 block mb-1">Category Name</label>
                 <input
@@ -225,9 +246,11 @@ export default function CategoriesView() {
       {/* Edit Modal */}
       {editModal.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-4">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-black text-stone-900">Edit Category Details</h3>
             <form onSubmit={handleUpdate} className="space-y-3.5">
+              <ParentSelect categories={categories} current={editModal.category?._id}
+                form={editFormData} setForm={setEditFormData} />
               <div>
                 <label className="text-xs font-bold text-stone-700 block mb-1">Category Name</label>
                 <input

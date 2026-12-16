@@ -93,7 +93,8 @@ export async function resolveCategoryFilter(category, CategoryModel) {
   if (!catDoc) {
     return { matched: false, filter: null, categoryDoc: null };
   }
-  return { matched: true, filter: { categoryId: catDoc._id }, categoryDoc: catDoc };
+  const field = catDoc.parentId ? 'subcategoryId' : 'categoryId';
+  return { matched: true, filter: { [field]: catDoc._id }, categoryDoc: catDoc };
 }
 
 const SORT_PRESETS = {

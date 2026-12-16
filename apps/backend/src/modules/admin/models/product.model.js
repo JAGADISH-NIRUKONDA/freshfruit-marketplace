@@ -17,6 +17,7 @@ const productSchema = new mongoose.Schema(
       ref: 'Category',
       required: true,
     },
+    subcategoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', default: null, index: true },
     sellerId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

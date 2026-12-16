@@ -71,6 +71,7 @@ router.get('/products', async (req, res, next) => {
     const [products, total] = await Promise.all([
       Product.find(filter)
         .populate('categoryId', 'name slug image')
+        .populate('subcategoryId', 'name slug')
         .populate('sellerId', 'name email phone')
         .sort(pagination.sortOption)
         .skip(pagination.skip)
@@ -102,6 +103,7 @@ router.get('/products', async (req, res, next) => {
         unit: prod.unit || '1 kg',
         category: prod.categoryId?.slug || 'fruits',
         categoryName: prod.categoryId?.name || 'Fresh Fruits',
+        subcategoryName: prod.subcategoryId?.name || '',
         inStock: prod.availableQuantity,
         stockStatus:
           prod.availableQuantity <= 0 ? 'Out of Stock' : prod.availableQuantity <= 10 ? 'Low Stock' : 'In Stock',
@@ -146,8 +148,9 @@ router.get('/products/suggestions', async (req, res, next) => {
       status: 'active',
       $or: [{ name: regex }, { description: regex }, { tags: { $in: [regex] } }],
     })
-      .select('name price unit images categoryId')
+      .select('name price unit images categoryId subcategoryId')
       .populate('categoryId', 'name slug')
+      .populate('subcategoryId', 'name slug')
       .limit(6)
       .lean();
 
@@ -157,6 +160,7 @@ router.get('/products/suggestions', async (req, res, next) => {
       price: item.price,
       unit: item.unit || '1 kg',
       categoryName: item.categoryId?.name || 'Produce',
+      subcategoryName: item.subcategoryId?.name || '',
       categorySlug: item.categoryId?.slug || 'fruits',
       image: item.images?.[0]?.url || 'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?w=200&q=80',
     }));
@@ -179,6 +183,7 @@ router.get('/products/recommendations', async (req, res, next) => {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 6, 1), 20);
     const items = await Product.find({ status: 'active', availableQuantity: { $gt: 0 } })
       .populate('categoryId', 'name slug')
+      .populate('subcategoryId', 'name slug')
       .sort({ rating: -1, totalSold: -1 })
       .limit(limit)
       .lean();
@@ -194,6 +199,7 @@ router.get('/products/recommendations', async (req, res, next) => {
         unit: prod.unit || '1 kg',
         category: prod.categoryId?.slug || 'fruits',
         categoryName: prod.categoryId?.name || 'Fresh Fruits',
+        subcategoryName: prod.subcategoryId?.name || '',
         rating: prod.rating || 4.8,
         inStock: prod.availableQuantity,
         isOrganic: prod.isOrganic ?? true,
@@ -233,6 +239,7 @@ router.get('/products/:id/related', async (req, res, next) => {
       availableQuantity: { $gt: 0 },
     })
       .populate('categoryId', 'name slug')
+      .populate('subcategoryId', 'name slug')
       .sort({ rating: -1, totalSold: -1 })
       .limit(24)
       .lean();
@@ -248,6 +255,7 @@ router.get('/products/:id/related', async (req, res, next) => {
         unit: prod.unit || '1 kg',
         category: prod.categoryId?.slug || 'fruits',
         categoryName: prod.categoryId?.name || 'Fresh Fruits',
+        subcategoryName: prod.subcategoryId?.name || '',
         rating: prod.rating || 4.8,
         inStock: prod.availableQuantity,
         isOrganic: prod.isOrganic ?? true,
@@ -278,6 +286,7 @@ router.get('/products/:id', async (req, res, next) => {
 
     const prod = await Product.findOne({ _id: id, status: 'active' })
       .populate('categoryId', 'name slug description image')
+      .populate('subcategoryId', 'name slug')
       .populate('sellerId', 'name email phone avatar')
       .lean();
 
@@ -303,6 +312,7 @@ router.get('/products/:id', async (req, res, next) => {
       unit: prod.unit || '1 kg',
       category: prod.categoryId?.slug || 'fruits',
       categoryName: prod.categoryId?.name || 'Fresh Fruits',
+      subcategoryName: prod.subcategoryId?.name || '',
       inStock: prod.availableQuantity,
       stockStatus:
         prod.availableQuantity <= 0 ? 'Out of Stock' : prod.availableQuantity <= 10 ? 'Low Stock' : 'In Stock',
@@ -370,7 +380,15 @@ router.get('/categories', async (req, res, next) => {
       if (c._id) countMap[c._id.toString()] = c.count;
     }
 
-    const enriched = categories.map((cat) => ({
+    const children = new Map();
+    for (const cat of categories) {
+      if (!cat.parentId) continue;
+      const key = String(cat.parentId);
+      if (!children.has(key)) children.set(key, []);
+      children.get(key).push({ id: cat._id, _id: cat._id, name: cat.name, slug: cat.slug });
+    }
+    const enriched = categories.filter(cat => !cat.parentId).map((cat) => ({
+      subcategories: children.get(String(cat._id)) || [],
       id: cat._id,
       _id: cat._id,
       name: cat.name,
@@ -410,6 +428,7 @@ router.get('/categories/:slug/products', async (req, res, next) => {
     const [products, total] = await Promise.all([
       Product.find(filter)
         .populate('categoryId', 'name slug image')
+        .populate('subcategoryId', 'name slug')
         .populate('sellerId', 'name')
         .sort(pagination.sortOption)
         .skip(pagination.skip)
@@ -422,7 +441,11 @@ router.get('/categories/:slug/products', async (req, res, next) => {
       message: 'Category products retrieved successfully',
       data: {
         category: catResolved.categoryDoc || { slug, name: slug === 'organic' ? 'Organic Produce' : 'All Produce' },
-        products,
+        products: products.map(product => ({
+          ...product,
+          categoryName: product.categoryId?.name,
+          subcategoryName: product.subcategoryId?.name,
+        })),
         ...pagination.buildMeta(total),
       },
     });
@@ -604,6 +627,7 @@ router.get('/farmers/:id/storefront', async (req, res, next) => {
 
     const products = await Product.find(productFilter)
       .populate('categoryId', 'name slug image')
+      .populate('subcategoryId', 'name slug')
       .sort(sortOption)
       .lean();
 
@@ -618,6 +642,7 @@ router.get('/farmers/:id/storefront', async (req, res, next) => {
       unit: prod.unit || '1 kg',
       category: prod.categoryId?.slug || 'fruits',
       categoryName: prod.categoryId?.name || 'Fresh Fruits',
+      subcategoryName: prod.subcategoryId?.name || '',
       inStock: prod.availableQuantity,
       stockStatus:
         prod.availableQuantity <= 0 ? 'Out of Stock' : prod.availableQuantity <= 10 ? 'Low Stock' : 'In Stock',

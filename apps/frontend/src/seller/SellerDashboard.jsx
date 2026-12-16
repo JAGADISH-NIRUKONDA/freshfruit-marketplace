@@ -38,6 +38,7 @@ function editValues(product) {
   return {
     name: product.name,
     categoryId: product.categoryId || '',
+    subcategoryId: product.subcategoryId || null,
     description: product.description || '',
     price: product.price,
     availableQuantity: product.availableQuantity,
@@ -50,8 +51,9 @@ function editValues(product) {
 
 function UpdateHistory({ entries, categories }) {
   const format = (field, value) => {
-    if (field === 'categoryId') {
-      return categories.find(cat => (cat._id || cat.id) === value)?.name || value;
+    if (field === 'categoryId' || field === 'subcategoryId') {
+      return categories.flatMap(cat => [cat, ...(cat.subcategories || [])])
+        .find(cat => (cat._id || cat.id) === value)?.name || value || 'None';
     }
     return value == null || value === '' ? 'None' : String(value);
   };
@@ -254,6 +256,26 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [categoryResults, setCategoryResults] = useState(null);
+  const [categoryPage, setCategoryPage] = useState(1);
+  useEffect(() => {
+    if (categoryFilter === 'all') return;
+    let current = true;
+    setCategoryResults(null);
+    sellerApi.getProducts({ category: categoryFilter, page: categoryPage })
+      .then(data => {
+        if (!current) return;
+        if (categoryPage > data.totalPages) setCategoryPage(data.totalPages);
+        else setCategoryResults(data);
+      })
+      .catch(() => {
+        if (current) {
+          setCategoryFilter('all');
+          showToast('Could not filter products by category');
+        }
+      });
+    return () => { current = false; };
+  }, [categoryFilter, categoryPage, statsVersion]);
 
   // Modals
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
@@ -325,7 +347,9 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
   }, [loadDashboardData]);
 
   // Filtered Products
-  const filteredProducts = products.filter((p) => {
+  const subcategories = categories.find(cat => cat._id === productForm.categoryId)?.subcategories || [];
+  const catalog = categoryFilter === 'all' ? products : categoryResults?.products || [];
+  const filteredProducts = catalog.filter((p) => {
     const matchesSearch =
       !searchQuery ||
       p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -335,8 +359,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
       (statusFilter === 'low_stock' && p.availableQuantity > 0 && p.availableQuantity <= 10) ||
       (statusFilter === 'out_of_stock' && p.availableQuantity <= 0) ||
       p.status === statusFilter;
-    const matchesCat = categoryFilter === 'all' || p.category === categoryFilter;
-    return matchesSearch && matchesStatus && matchesCat;
+    return matchesSearch && matchesStatus;
   });
 
   const handleOpenCreateModal = () => {
@@ -350,6 +373,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
     setProductForm({
       name: '',
       categoryId: '',
+      subcategoryId: null,
       price: '',
       unit: 'kg',
       availableQuantity: '',
@@ -704,6 +728,25 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                 </div>
 
                 <select
+                  aria-label="Filter by category"
+                  value={categoryFilter}
+                  onChange={e => {
+                    setCategoryPage(1);
+                    setCategoryFilter(e.target.value);
+                  }}
+                  className="px-3 py-1.5 rounded-full bg-stone-100 text-xs font-bold"
+                >
+                  <option value="all">All categories</option>
+                  {categories.map(cat => (
+                    <React.Fragment key={cat._id}>
+                      <option value={cat._id}>{cat.name}</option>
+                      {cat.subcategories?.map(child => (
+                        <option key={child._id} value={child._id}>{cat.name} / {child.name}</option>
+                      ))}
+                    </React.Fragment>
+                  ))}
+                </select>
+                <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
                   className="px-3 py-1.5 rounded-full bg-stone-100 border border-stone-200 text-xs font-bold text-stone-700"
@@ -743,6 +786,9 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                       />
                       <div>
                         <p className="font-bold text-stone-900">{row.name}</p>
+                        <p className="text-xs text-emerald-700">
+                          {[row.categoryName, row.subcategoryName].filter(Boolean).join(' / ')}
+                        </p>
                         <p className="text-[10px] text-stone-400">
                           Grade {row.grade || 'A'} &bull;{' '}
                           {row.isOrganic ? 'Certified Organic' : 'Conventional'}
@@ -824,7 +870,15 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                 },
               ]}
               data={filteredProducts}
+              emptyMessage={categoryFilter !== 'all' && !categoryResults ? 'Loading products...' : 'No matching products'}
             />
+            {categoryFilter !== 'all' && categoryResults?.totalPages > 1 && (
+              <div className="flex gap-4 text-sm">
+                <button disabled={categoryPage === 1} onClick={() => setCategoryPage(categoryPage - 1)}>Previous</button>
+                <span>{categoryPage} / {categoryResults.totalPages}</span>
+                <button disabled={categoryPage >= categoryResults.totalPages} onClick={() => setCategoryPage(categoryPage + 1)}>Next</button>
+              </div>
+            )}
           </div>
         )}
 
@@ -1020,7 +1074,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                       required
                       value={productForm.categoryId}
                       onChange={(e) =>
-                        setProductForm({ ...productForm, categoryId: e.target.value })
+                        setProductForm({ ...productForm, categoryId: e.target.value, subcategoryId: null })
                       }
                       className="mt-1 w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50"
                     >
@@ -1029,6 +1083,17 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                         <option key={cat._id || cat.id} value={cat._id || cat.id}>
                           {cat.name}
                         </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block font-bold text-stone-700">
+                    Subcategory
+                    <select disabled={!subcategories.length} value={productForm.subcategoryId || ''}
+                      onChange={e => setProductForm({ ...productForm, subcategoryId: e.target.value || null })}
+                      className="mt-1 w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50">
+                      <option value="">{productForm.categoryId ? 'No subcategory' : 'Choose a category first'}</option>
+                      {subcategories.map(child => (
+                        <option key={child._id} value={child._id}>{child.name}</option>
                       ))}
                     </select>
                   </label>

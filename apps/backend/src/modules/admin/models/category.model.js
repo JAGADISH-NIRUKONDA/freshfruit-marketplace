@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 
 const categorySchema = new mongoose.Schema(
   {
+    parentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', default: null, index: true },
     name: {
       type: String,
       required: [true, 'Category name is required'],

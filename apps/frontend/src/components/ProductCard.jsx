@@ -158,6 +158,11 @@ export default function ProductCard({
           </div>
 
           {/* Product Title */}
+          {product.categoryName && (
+            <p className="text-xs font-semibold text-emerald-700 truncate">
+              {[product.categoryName, product.subcategoryName].filter(Boolean).join(' / ')}
+            </p>
+          )}
           <h3
             onClick={() => onOpenDetails?.(product)}
             className="font-extrabold text-sm sm:text-base text-[#191D1A] group-hover:text-[#008C60] transition leading-tight line-clamp-1 cursor-pointer hover:underline"
