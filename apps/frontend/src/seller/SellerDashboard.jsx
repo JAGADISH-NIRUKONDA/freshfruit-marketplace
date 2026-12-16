@@ -39,6 +39,7 @@ import OrderStatusBadge from '../components/dashboard/OrderStatusBadge';
 import DataTable from '../components/dashboard/DataTable';
 import ProfileFields from './ProfileFields';
 import SellerOnboarding from './SellerOnboarding';
+import SellerDocuments from './SellerDocuments';
 import { sellerApi } from '../services/sellerApi';
 
 const SALES_DATA = [
@@ -317,6 +318,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
     { id: 'earnings', label: 'Earnings', icon: IndianRupee },
     { id: 'reviews', label: 'Reviews', icon: Star },
     { id: 'onboarding', label: 'Onboarding', icon: User },
+    { id: 'documents', label: 'Documents', icon: ShieldCheck },
     { id: 'profile', label: 'Profile', icon: User },
   ];
 
@@ -763,6 +765,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
         {/* ========================================================= */}
         {/* TAB 4: PROFILE SETTINGS                                   */}
         {/* ========================================================= */}
+        {activeTab === 'documents' && <SellerDocuments />}
         {activeTab === 'onboarding' && (
           loading ? <p>Loading application...</p> : !profile ? (
             <button onClick={loadDashboardData}>Could not load application. Retry</button>

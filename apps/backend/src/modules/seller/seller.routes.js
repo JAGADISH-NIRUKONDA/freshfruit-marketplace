@@ -1,11 +1,13 @@
 import { Router } from 'express';
 import { authenticate, authorize } from '../../middleware/auth.middleware.js';
 import * as sellerController from './seller.controller.js';
+import documentRoutes from './seller.documents.js';
 
 const router = Router();
 
 // Protect all seller routes with authentication and server-side seller/admin role check
 router.use(authenticate, authorize('seller', 'admin'));
+router.use('/documents', documentRoutes);
 
 // 1. Seller Profile
 router.get('/profile', sellerController.getProfile);

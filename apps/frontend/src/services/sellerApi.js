@@ -9,6 +9,20 @@ const getAuthHeaders = () => {
 };
 
 export const sellerApi = {
+  async documents(path = '', file) {
+    const headers = getAuthHeaders();
+    if (file) headers['Content-Type'] = file.type;
+    const res = await fetch(`${API_BASE}/seller/documents${path ? '/' + path : ''}`, {
+      headers,
+      method: file ? 'PUT' : 'GET',
+      body: file,
+    });
+    if (res.ok && path && !file) return res.blob();
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Document request failed');
+    return json.data;
+  },
+
   // 1. Profile
   async getProfile() {
     const res = await fetch(`${API_BASE}/seller/profile`, {
