@@ -59,6 +59,10 @@ const deliveryPartnerSchema = new mongoose.Schema(
       enum: ['pending', 'approved', 'rejected'],
       default: 'pending',
     },
+    isAvailable: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,

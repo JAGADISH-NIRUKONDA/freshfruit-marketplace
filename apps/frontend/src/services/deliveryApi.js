@@ -158,4 +158,32 @@ export const deliveryApi = {
     });
     return res.data;
   },
+
+  // Get current delivery partner online/offline availability
+  getAvailability: async () => {
+    const res = await axios.get(`${API_BASE}/delivery/availability`, getAuthHeaders());
+    return res.data?.data?.isAvailable ?? false;
+  },
+
+  // Update delivery partner online/offline availability
+  updateAvailability: async (isAvailable) => {
+    const res = await axios.patch(
+      `${API_BASE}/delivery/availability`,
+      { isAvailable },
+      getAuthHeaders()
+    );
+    return res.data;
+  },
+
+  // Get authenticated delivery partner profile
+  getProfile: async () => {
+    const res = await axios.get(`${API_BASE}/delivery/profile`, getAuthHeaders());
+    return res.data?.data;
+  },
+
+  // Update authenticated delivery partner profile
+  updateProfile: async (payload) => {
+    const res = await axios.patch(`${API_BASE}/delivery/profile`, payload, getAuthHeaders());
+    return res.data;
+  },
 };

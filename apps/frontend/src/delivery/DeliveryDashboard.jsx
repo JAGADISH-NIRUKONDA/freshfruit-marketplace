@@ -28,12 +28,29 @@ export default function DeliveryDashboard({ deliveryUser, onLogout, onExitToMark
   const [loading, setLoading] = useState(true);
   const [dashboardData, setDashboardData] = useState(null);
   const [currentDeliveryStatus, setCurrentDeliveryStatus] = useState('in_transit');
+  const [isOnline, setIsOnline] = useState(false);
+  const [togglingAvailability, setTogglingAvailability] = useState(false);
+  const [availabilityMessage, setAvailabilityMessage] = useState(null);
+  const [profileData, setProfileData] = useState(null);
+  const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
+  const [profileForm, setProfileForm] = useState({ name: '', phone: '', address: '' });
+  const [profileErrors, setProfileErrors] = useState({});
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileMessage, setProfileMessage] = useState(null);
 
   useEffect(() => {
     const fetchDashboard = async () => {
       setLoading(true);
-      const data = await deliveryApi.getDashboard();
+      const [data, available, profile] = await Promise.all([
+        deliveryApi.getDashboard(),
+        deliveryApi.getAvailability().catch(() => false),
+        deliveryApi.getProfile().catch(() => null),
+      ]);
       setDashboardData(data);
+      setIsOnline(Boolean(available));
+      if (profile) {
+        setProfileData(profile);
+      }
       if (data?.currentDelivery?.status) {
         setCurrentDeliveryStatus(data.currentDelivery.status);
       }
@@ -41,6 +58,87 @@ export default function DeliveryDashboard({ deliveryUser, onLogout, onExitToMark
     };
     fetchDashboard();
   }, []);
+
+  const openEditProfile = () => {
+    setProfileForm({
+      name: profileData?.user?.name || deliveryUser?.name || '',
+      phone: profileData?.user?.phone || deliveryUser?.phone || '',
+      address: profileData?.deliveryPartner?.address || '',
+    });
+    setProfileErrors({});
+    setProfileMessage(null);
+    setIsEditProfileOpen(true);
+  };
+
+  const validateProfileForm = () => {
+    const nextErrors = {};
+    if (!profileForm.name.trim() || profileForm.name.trim().length < 2) {
+      nextErrors.name = 'Full name must be at least 2 characters.';
+    }
+    const cleanPhone = profileForm.phone.replace(/[\s\-()]/g, '').replace(/^\+91/, '');
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      nextErrors.phone = 'Enter a valid 10-digit Indian mobile number.';
+    }
+    if (!profileForm.address.trim() || profileForm.address.trim().length < 5) {
+      nextErrors.address = 'Address must be at least 5 characters.';
+    }
+    setProfileErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    setProfileMessage(null);
+    if (!validateProfileForm()) return;
+
+    setSavingProfile(true);
+    try {
+      const res = await deliveryApi.updateProfile({
+        name: profileForm.name.trim(),
+        phone: profileForm.phone.trim(),
+        address: profileForm.address.trim(),
+      });
+      if (res?.data) {
+        setProfileData(res.data);
+      }
+      setProfileMessage({
+        type: 'success',
+        text: res?.message || 'Profile updated successfully.',
+      });
+      setIsEditProfileOpen(false);
+    } catch (err) {
+      setProfileMessage({
+        type: 'error',
+        text: err?.response?.data?.message || 'Failed to update profile.',
+      });
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleToggleAvailability = async () => {
+    const nextStatus = !isOnline;
+    setTogglingAvailability(true);
+    setAvailabilityMessage(null);
+    try {
+      const res = await deliveryApi.updateAvailability(nextStatus);
+      const updated = res?.data?.isAvailable ?? nextStatus;
+      setIsOnline(Boolean(updated));
+      setAvailabilityMessage({
+        type: 'success',
+        text: res?.message || `You are now ${updated ? 'Online' : 'Offline'}.`,
+      });
+    } catch (err) {
+      setAvailabilityMessage({
+        type: 'error',
+        text:
+          err?.response?.data?.message ||
+          'Failed to update availability status. Please try again.',
+      });
+    } finally {
+      setTogglingAvailability(false);
+    }
+  };
 
   const stats = dashboardData?.stats || {
     todayDeliveries: 12,
@@ -87,6 +185,174 @@ export default function DeliveryDashboard({ deliveryUser, onLogout, onExitToMark
       unreadNotifications={2}
     >
       <div className="space-y-6 text-left">
+        {/* Online / Offline Availability Toggle */}
+        <div className="bg-white rounded-2xl border border-emerald-900/10 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span
+              className={`w-3.5 h-3.5 rounded-full shrink-0 ${
+                isOnline ? 'bg-emerald-500 ring-4 ring-emerald-500/20' : 'bg-gray-400 ring-4 ring-gray-400/20'
+              }`}
+            />
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-sm text-[#191D1A]">Availability Status</span>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                    isOnline
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-gray-100 text-gray-600'
+                  }`}
+                >
+                  {isOnline ? 'Online' : 'Offline'}
+                </span>
+              </div>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {isOnline
+                  ? 'You are visible for new delivery assignments.'
+                  : 'Go online to start receiving delivery requests.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={openEditProfile}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border border-emerald-900/15 bg-white hover:bg-emerald-50 text-[#075B43] transition cursor-pointer"
+            >
+              <User className="w-3.5 h-3.5" />
+              Edit Profile
+            </button>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isOnline}
+              disabled={togglingAvailability}
+              onClick={handleToggleAvailability}
+              className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer disabled:opacity-60 ${
+                isOnline
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  : 'bg-gray-200 hover:bg-gray-300 text-gray-800'
+              }`}
+            >
+              {togglingAvailability
+                ? 'Updating...'
+                : isOnline
+                ? 'Go Offline'
+                : 'Go Online'}
+            </button>
+          </div>
+        </div>
+
+        {profileMessage && (
+          <div
+            role="status"
+            className={`px-4 py-3 rounded-xl text-xs font-semibold border ${
+              profileMessage.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-red-50 border-red-200 text-red-700'
+            }`}
+          >
+            {profileMessage.text}
+          </div>
+        )}
+
+        {isEditProfileOpen && (
+          <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-extrabold text-[#075B43]">Edit Profile</h2>
+                <button
+                  type="button"
+                  onClick={() => setIsEditProfileOpen(false)}
+                  className="text-xs font-bold text-gray-500 hover:text-gray-700 cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+              <form onSubmit={handleSaveProfile} className="space-y-4" noValidate>
+                <div>
+                  <label htmlFor="edit-name" className="block text-xs font-bold text-gray-700 mb-1">
+                    Full Name
+                  </label>
+                  <input
+                    id="edit-name"
+                    type="text"
+                    value={profileForm.name}
+                    onChange={(e) => setProfileForm((p) => ({ ...p, name: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm"
+                  />
+                  {profileErrors.name && (
+                    <p className="text-xs text-red-600 mt-1">{profileErrors.name}</p>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="edit-phone" className="block text-xs font-bold text-gray-700 mb-1">
+                    Mobile Number
+                  </label>
+                  <input
+                    id="edit-phone"
+                    type="tel"
+                    value={profileForm.phone}
+                    onChange={(e) => setProfileForm((p) => ({ ...p, phone: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm"
+                  />
+                  {profileErrors.phone && (
+                    <p className="text-xs text-red-600 mt-1">{profileErrors.phone}</p>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="edit-address" className="block text-xs font-bold text-gray-700 mb-1">
+                    Address
+                  </label>
+                  <input
+                    id="edit-address"
+                    type="text"
+                    value={profileForm.address}
+                    onChange={(e) => setProfileForm((p) => ({ ...p, address: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm"
+                  />
+                  {profileErrors.address && (
+                    <p className="text-xs text-red-600 mt-1">{profileErrors.address}</p>
+                  )}
+                </div>
+                {profileMessage?.type === 'error' && (
+                  <p className="text-xs text-red-600 font-semibold">{profileMessage.text}</p>
+                )}
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditProfileOpen(false)}
+                    className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingProfile}
+                    className="px-5 py-2 rounded-xl bg-[#075B43] hover:bg-[#064A36] text-white text-xs font-bold disabled:opacity-60 cursor-pointer"
+                  >
+                    {savingProfile ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {availabilityMessage && (
+          <div
+            role="status"
+            className={`px-4 py-3 rounded-xl text-xs font-semibold border ${
+              availabilityMessage.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-red-50 border-red-200 text-red-700'
+            }`}
+          >
+            {availabilityMessage.text}
+          </div>
+        )}
+
         {/* 1. TOP KPI CARDS matching collage exactly */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           <StatCard
