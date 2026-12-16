@@ -10,6 +10,7 @@ import {
   escapeRegex,
   resolveCategoryFilter,
   resolveSortAndPagination,
+  buildNutritionInfo,
 } from './marketplace.search.js';
 
 const router = Router();
@@ -212,6 +213,7 @@ router.get('/products/:id', async (req, res, next) => {
       harvestDate: prod.harvestDate
         ? new Date(prod.harvestDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })
         : 'Daily Morning Harvest',
+      nutrition: buildNutritionInfo(prod),
       images: prod.images?.length > 0
         ? prod.images.map((img) => img.url)
         : ['https://images.unsplash.com/photo-1619566636858-adf3ef46400b?w=800&q=80'],
