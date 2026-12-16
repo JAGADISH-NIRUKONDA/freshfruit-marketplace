@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { User } from '../modules/auth/user.model.js';
 import { AppError } from '../utils/response.js';
+import { getJwtSecret } from '../config/env.js';
 
 export const authenticate = async (req, res, next) => {
   try {
@@ -14,7 +15,7 @@ export const authenticate = async (req, res, next) => {
       throw new AppError('Authentication token is required.', 401);
     }
 
-    const secret = process.env.JWT_SECRET || 'fallback-secret-for-dev';
+    const secret = getJwtSecret();
     let decoded;
     try {
       decoded = jwt.verify(token, secret);
