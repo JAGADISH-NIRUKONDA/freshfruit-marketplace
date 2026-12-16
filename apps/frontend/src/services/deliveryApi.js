@@ -204,4 +204,10 @@ export const deliveryApi = {
     const res = await axios.get(`${API_BASE}/delivery/stats/pending-assignments`, getAuthHeaders());
     return res.data?.data?.pendingAssignments ?? 0;
   },
+
+  // Get latest 5 delivery activities for the authenticated partner
+  getRecentActivity: async () => {
+    const res = await axios.get(`${API_BASE}/delivery/recent-activity`, getAuthHeaders());
+    return res.data?.data?.activities ?? [];
+  },
 };

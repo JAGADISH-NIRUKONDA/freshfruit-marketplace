@@ -238,4 +238,34 @@ router.get(
   }
 );
 
+router.get(
+  '/recent-activity',
+  authenticate,
+  authorize('delivery_partner'),
+  async (req, res, next) => {
+    try {
+      const assignments = await DeliveryAssignment.find({ partnerId: req.user._id })
+        .sort({ createdAt: -1 })
+        .limit(5)
+        .populate('orderId', 'orderNumber customerName');
+
+      const activities = assignments.map((item) => ({
+        _id: item._id,
+        orderNumber: item.orderNumber || item.orderId?.orderNumber || '',
+        customerName: item.orderId?.customerName || 'Customer',
+        status: item.status,
+        dateTime: item.deliveredAt || item.updatedAt || item.createdAt,
+      }));
+
+      return successResponse(res, {
+        statusCode: 200,
+        message: 'Recent delivery activity retrieved successfully',
+        data: { activities },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 export default router;
