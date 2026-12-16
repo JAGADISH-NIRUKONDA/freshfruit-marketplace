@@ -326,4 +326,31 @@ export const customerController = {
       next(err);
     }
   },
+
+  async getRecentlyViewed(req, res, next) {
+    try {
+      const data = await customerService.getRecentlyViewed(req.user._id, req.query.limit);
+      return successResponse(res, { statusCode: 200, message: 'Recently viewed products retrieved', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async trackRecentlyViewed(req, res, next) {
+    try {
+      const data = await customerService.trackRecentlyViewed(req.user._id, req.params.productId);
+      return successResponse(res, { statusCode: 200, message: 'Recently viewed updated', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async clearRecentlyViewed(req, res, next) {
+    try {
+      const data = await customerService.clearRecentlyViewed(req.user._id);
+      return successResponse(res, { statusCode: 200, message: 'Recently viewed cleared', data });
+    } catch (err) {
+      next(err);
+    }
+  },
 };

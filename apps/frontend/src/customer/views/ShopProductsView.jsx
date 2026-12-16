@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { marketplaceApi } from '../../services/marketplaceApi';
 import { FALLBACK_PRODUCE_IMAGE, getImageSrcSet, getOptimizedImageUrl } from '../../utils/imageOptimizer';
+import { clearLocalRecentlyViewed, getLocalRecentlyViewed, recordRecentlyViewed } from '../../utils/recentlyViewed';
+import { customerApi } from '../../services/customerApi';
 
 export default function ShopProductsView({
   onAddToCart,
@@ -45,7 +47,19 @@ export default function ShopProductsView({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(12);
   const [paginationMeta, setPaginationMeta] = useState({ total: 0, totalPages: 1 });
+  const [recentProducts, setRecentProducts] = useState(() => getLocalRecentlyViewed());
   const [addedIds, setAddedIds] = useState([]);
+
+  useEffect(() => {
+    const token = localStorage.getItem('freshfruit_jwt') || sessionStorage.getItem('freshfruit_jwt');
+    if (!token) return;
+    customerApi
+      .getRecentlyViewed(8)
+      .then((items) => {
+        if (Array.isArray(items) && items.length > 0) setRecentProducts(items);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     setSelectedCategory(initialCategory);
@@ -498,7 +512,10 @@ export default function ShopProductsView({
 
                 {/* Product Image */}
                 <div
-                  onClick={() => onOpenProductDetails && onOpenProductDetails(product)}
+                  onClick={() => {
+                    setRecentProducts(recordRecentlyViewed(product));
+                    if (onOpenProductDetails) onOpenProductDetails(product);
+                  }}
                   className="relative w-full aspect-square rounded-2xl overflow-hidden bg-stone-50 mb-3 cursor-pointer"
                 >
                   <img
@@ -630,6 +647,46 @@ export default function ShopProductsView({
             >
               Next
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Recently Viewed Products Strip */}
+      {recentProducts.length > 0 && (
+        <div className="bg-white rounded-3xl border border-stone-200/80 p-5 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-black text-stone-900">Recently Viewed Produce</h3>
+            <button
+              type="button"
+              onClick={() => {
+                clearLocalRecentlyViewed();
+                setRecentProducts([]);
+              }}
+              className="text-xs font-bold text-stone-400 hover:text-rose-600 cursor-pointer"
+            >
+              Clear History
+            </button>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+            {recentProducts.map((item) => (
+              <div
+                key={item.id || item._id}
+                onClick={() => onOpenProductDetails && onOpenProductDetails(item)}
+                className="p-2 rounded-2xl border border-stone-200 hover:border-emerald-300 bg-[#f8faf8] cursor-pointer transition space-y-1.5"
+              >
+                <img
+                  src={getOptimizedImageUrl(item.image, 200, 75)}
+                  alt={item.name}
+                  loading="lazy"
+                  onError={(e) => {
+                    e.currentTarget.src = FALLBACK_PRODUCE_IMAGE;
+                  }}
+                  className="w-full h-16 object-cover rounded-xl"
+                />
+                <p className="text-[11px] font-bold text-stone-800 line-clamp-1">{item.name}</p>
+                <p className="text-[11px] font-black text-[#0a3d24]">₹{item.discountPrice || item.price}</p>
+              </div>
+            ))}
           </div>
         </div>
       )}

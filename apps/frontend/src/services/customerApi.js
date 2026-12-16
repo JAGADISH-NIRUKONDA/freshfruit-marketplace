@@ -379,4 +379,33 @@ export const customerApi = {
     if (!res.ok) throw new Error(json.message || 'Failed to delete account');
     return json.data;
   },
+
+  async getRecentlyViewed(limit = 8) {
+    const res = await fetch(`${API_BASE}/customer/recently-viewed?limit=${limit}`, {
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch recently viewed');
+    return json.data;
+  },
+
+  async trackRecentlyViewed(productId) {
+    const res = await fetch(`${API_BASE}/customer/recently-viewed/${productId}`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to record view');
+    return json.data;
+  },
+
+  async clearRecentlyViewed() {
+    const res = await fetch(`${API_BASE}/customer/recently-viewed`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to clear recently viewed');
+    return json.data;
+  },
 };

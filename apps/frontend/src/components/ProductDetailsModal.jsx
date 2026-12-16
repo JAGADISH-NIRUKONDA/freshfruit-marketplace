@@ -24,6 +24,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { marketplaceApi } from '../services/marketplaceApi';
 import { FALLBACK_PRODUCE_IMAGE, getImageSrcSet, getOptimizedImageUrl } from '../utils/imageOptimizer';
+import { recordRecentlyViewed } from '../utils/recentlyViewed';
 
 export default function ProductDetailsModal({
   product,
@@ -48,6 +49,7 @@ export default function ProductDetailsModal({
       setDetailedProduct(product);
       setActiveImageIndex(0);
       setQuantity(1);
+      recordRecentlyViewed(product);
 
       // If product has an ID, fetch populated full details if available
       const productId = product.id || product._id;

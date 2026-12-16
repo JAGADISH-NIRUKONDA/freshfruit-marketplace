@@ -982,4 +982,57 @@ export const customerService = {
 
     return { deleted: true, deletedAt: user.deletedAt };
   },
+
+  // 11. Recently Viewed Products
+  async getRecentlyViewed(customerId, limit = 10) {
+    const user = await User.findById(customerId)
+      .select('recentlyViewed')
+      .populate('recentlyViewed.productId', 'name price discountPrice unit images rating availableQuantity isOrganic')
+      .lean();
+    if (!user) throw new AppError('Customer not found', 404);
+
+    return (user.recentlyViewed || [])
+      .filter((entry) => entry.productId)
+      .slice(0, Math.min(Math.max(Number(limit) || 10, 1), 12))
+      .map((entry) => {
+        const p = entry.productId;
+        return {
+          id: p._id,
+          _id: p._id,
+          name: p.name,
+          price: p.price,
+          discountPrice: p.discountPrice || p.price,
+          unit: p.unit || 'kg',
+          rating: p.rating || 4.8,
+          inStock: p.availableQuantity,
+          isOrganic: p.isOrganic ?? true,
+          image: p.images?.[0]?.url || '',
+          viewedAt: entry.viewedAt,
+        };
+      });
+  },
+
+  async trackRecentlyViewed(customerId, productId) {
+    if (!productId || !mongoose.Types.ObjectId.isValid(String(productId))) {
+      throw new AppError('Invalid product ID', 400);
+    }
+    const user = await User.findById(customerId);
+    if (!user) throw new AppError('Customer not found', 404);
+
+    const pidStr = productId.toString();
+    const filtered = (user.recentlyViewed || []).filter(
+      (entry) => entry.productId && entry.productId.toString() !== pidStr
+    );
+    user.recentlyViewed = [{ productId, viewedAt: new Date() }, ...filtered].slice(0, 12);
+    await user.save();
+    return user.recentlyViewed;
+  },
+
+  async clearRecentlyViewed(customerId) {
+    const user = await User.findById(customerId);
+    if (!user) throw new AppError('Customer not found', 404);
+    user.recentlyViewed = [];
+    await user.save();
+    return { cleared: true };
+  },
 };
