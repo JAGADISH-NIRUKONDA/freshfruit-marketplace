@@ -192,4 +192,10 @@ export const deliveryApi = {
     const res = await axios.get(`${API_BASE}/delivery/stats/today-completed`, getAuthHeaders());
     return res.data?.data?.todayCompletedDeliveries ?? 0;
   },
+
+  // Get today's earnings for the authenticated partner
+  getTodayEarnings: async () => {
+    const res = await axios.get(`${API_BASE}/delivery/stats/today-earnings`, getAuthHeaders());
+    return res.data?.data?.todayEarnings ?? 0;
+  },
 };

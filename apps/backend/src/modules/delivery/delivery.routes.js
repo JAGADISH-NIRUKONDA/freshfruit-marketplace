@@ -183,4 +183,37 @@ router.get(
   }
 );
 
+router.get(
+  '/stats/today-earnings',
+  authenticate,
+  authorize('delivery_partner'),
+  async (req, res, next) => {
+    try {
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      const endOfToday = new Date();
+      endOfToday.setHours(23, 59, 59, 999);
+
+      const assignments = await DeliveryAssignment.find({
+        partnerId: req.user._id,
+        status: 'delivered',
+        deliveredAt: { $gte: startOfToday, $lte: endOfToday },
+      }).populate('orderId', 'deliveryCharge');
+
+      const todayEarnings = assignments.reduce(
+        (sum, item) => sum + (Number(item.orderId?.deliveryCharge) || 0),
+        0
+      );
+
+      return successResponse(res, {
+        statusCode: 200,
+        message: "Today's earnings retrieved successfully",
+        data: { todayEarnings },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 export default router;

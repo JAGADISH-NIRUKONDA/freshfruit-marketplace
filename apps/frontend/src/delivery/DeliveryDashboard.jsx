@@ -40,13 +40,18 @@ export default function DeliveryDashboard({ deliveryUser, onLogout, onExitToMark
   const [todayCompletedCount, setTodayCompletedCount] = useState(0);
   const [todayCompletedLoading, setTodayCompletedLoading] = useState(true);
   const [todayCompletedError, setTodayCompletedError] = useState('');
+  const [todayEarnings, setTodayEarnings] = useState(0);
+  const [todayEarningsLoading, setTodayEarningsLoading] = useState(true);
+  const [todayEarningsError, setTodayEarningsError] = useState('');
 
   useEffect(() => {
     const fetchDashboard = async () => {
       setLoading(true);
       setTodayCompletedLoading(true);
       setTodayCompletedError('');
-      const [data, available, profile, todayCompleted] = await Promise.all([
+      setTodayEarningsLoading(true);
+      setTodayEarningsError('');
+      const [data, available, profile, todayCompleted, earnings] = await Promise.all([
         deliveryApi.getDashboard(),
         deliveryApi.getAvailability().catch(() => false),
         deliveryApi.getProfile().catch(() => null),
@@ -56,11 +61,19 @@ export default function DeliveryDashboard({ deliveryUser, onLogout, onExitToMark
           );
           return 0;
         }),
+        deliveryApi.getTodayEarnings().catch((err) => {
+          setTodayEarningsError(
+            err?.response?.data?.message || "Unable to load today's earnings."
+          );
+          return 0;
+        }),
       ]);
       setDashboardData(data);
       setIsOnline(Boolean(available));
       setTodayCompletedCount(Number(todayCompleted) || 0);
       setTodayCompletedLoading(false);
+      setTodayEarnings(Number(earnings) || 0);
+      setTodayEarningsLoading(false);
       if (profile) {
         setProfileData(profile);
       }
@@ -366,25 +379,49 @@ export default function DeliveryDashboard({ deliveryUser, onLogout, onExitToMark
           </div>
         )}
 
-        {/* Today's Completed Deliveries Counter Card */}
-        <div className="bg-white rounded-2xl border border-emerald-900/10 p-4 sm:p-5 shadow-sm flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-100 text-[#075B43] flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-gray-500">
-                Today&apos;s Completed Deliveries
-              </p>
-              {todayCompletedLoading ? (
-                <p className="text-sm font-semibold text-gray-400 mt-0.5">Loading...</p>
-              ) : todayCompletedError ? (
-                <p className="text-xs font-semibold text-red-600 mt-0.5">{todayCompletedError}</p>
-              ) : (
-                <p className="text-2xl font-extrabold text-[#075B43] mt-0.5">
-                  {todayCompletedCount}
+        {/* Today's Completed Deliveries & Earnings Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="bg-white rounded-2xl border border-emerald-900/10 p-4 sm:p-5 shadow-sm flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-100 text-[#075B43] flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-6 h-6" />
+              </div>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Today&apos;s Completed Deliveries
                 </p>
-              )}
+                {todayCompletedLoading ? (
+                  <p className="text-sm font-semibold text-gray-400 mt-0.5">Loading...</p>
+                ) : todayCompletedError ? (
+                  <p className="text-xs font-semibold text-red-600 mt-0.5">{todayCompletedError}</p>
+                ) : (
+                  <p className="text-2xl font-extrabold text-[#075B43] mt-0.5">
+                    {todayCompletedCount}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-emerald-900/10 p-4 sm:p-5 shadow-sm flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-100 text-[#075B43] flex items-center justify-center shrink-0">
+                <IndianRupee className="w-6 h-6" />
+              </div>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Today&apos;s Earnings
+                </p>
+                {todayEarningsLoading ? (
+                  <p className="text-sm font-semibold text-gray-400 mt-0.5">Loading...</p>
+                ) : todayEarningsError ? (
+                  <p className="text-xs font-semibold text-red-600 mt-0.5">{todayEarningsError}</p>
+                ) : (
+                  <p className="text-2xl font-extrabold text-[#075B43] mt-0.5">
+                    ₹{todayEarnings.toLocaleString('en-IN')}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         </div>
