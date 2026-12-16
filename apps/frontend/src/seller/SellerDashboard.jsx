@@ -32,6 +32,7 @@ import ProfileFields from './ProfileFields';
 import SellerOnboarding from './SellerOnboarding';
 import SellerDocuments from './SellerDocuments';
 import ProductImages, { saveImages } from './ProductImages';
+import ProductCsv from './ProductCsv';
 import { sellerApi } from '../services/sellerApi';
 import { NutritionFields, nutritionInputs, nutritionPatch } from '../components/ProductNutrition';
 
@@ -799,6 +800,14 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
               </div>
             </div>
 
+            <ProductCsv eligible={account?.eligible} onImported={() => {
+              setCategoryFilter('all');
+              setCategoryPage(1);
+              setStatusFilter('PENDING');
+              setSearchQuery('');
+              refreshStats();
+              loadDashboardData();
+            }} />
             {reviewError && <p role="alert" className="text-sm text-rose-700">{reviewError}</p>}
             <DataTable
               columns={[
@@ -1159,10 +1168,11 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                   <div className="grid grid-cols-2 gap-3">
                     {['harvestDate', 'expiryDate'].map((field) => (
                       <label key={field} className="font-bold text-stone-700">
-                        {field === 'harvestDate' ? 'Harvest date' : 'Expiry date'} *
+                        {field === 'harvestDate' ? 'Harvest date' : 'Expiry date'}
+                        {(!editingProduct || productForm.harvestDate || productForm.expiryDate) && ' *'}
                         <input
                           type="date"
-                          required
+                          required={!editingProduct || !!productForm.harvestDate || !!productForm.expiryDate}
                           value={productForm[field]}
                           min={field === 'expiryDate' ? productForm.harvestDate : undefined}
                           onChange={(e) =>

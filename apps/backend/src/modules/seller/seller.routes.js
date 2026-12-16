@@ -3,6 +3,7 @@ import { authenticate, authorize } from '../../middleware/auth.middleware.js';
 import * as sellerController from './seller.controller.js';
 import documentRoutes from './seller.documents.js';
 import imageRoutes from './seller.images.js';
+import csvRoutes from './seller.csv.js';
 
 const router = Router();
 
@@ -21,6 +22,7 @@ router.post('/onboarding/submit', authorize('seller'), sellerController.saveOnbo
 router.get('/stats', authorize('seller'), sellerController.getStats);
 
 // 3. Product Catalog Management (Scoped to Authenticated Seller)
+router.use('/products', csvRoutes);
 router.get('/products', authorize('seller'), sellerController.getProducts);
 router.post('/products', authorize('seller'), sellerController.createProduct);
 router.use('/products/:id/images', imageRoutes);

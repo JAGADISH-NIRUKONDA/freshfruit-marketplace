@@ -452,24 +452,33 @@ async function validateCategory(categoryId, subcategoryId) {
   }
 }
 
-export const createSellerProduct = async (sellerUserId, body) => {
-  await requirePublishing(sellerUserId);
-  const parsed = productCreation.safeParse(body);
+const csvProduct = productFields.pick({
+  name: true, categoryId: true, description: true, price: true, availableQuantity: true, unit: true,
+});
+
+export function pendingProduct(sellerUserId, body, fromCsv = false) {
+  const parsed = (fromCsv ? csvProduct : productCreation).safeParse(body);
   if (!parsed.success) {
     const { path, message } = parsed.error.issues[0];
     throw new AppError([path.join('.'), message].filter(Boolean).join(': '), 400);
   }
   const data = parsed.data;
-  await validateCategory(data.categoryId, data.subcategoryId);
-
-  const newProduct = await Product.create({
+  return {
     ...data,
+    ...(fromCsv ? { csvImport: true, harvestDate: null } : {}),
     sellerId: sellerUserId,
     status: 'pending_approval',
     submittedAt: new Date(),
     discountPrice: data.discountPrice ?? data.price,
     images: [],
-  });
+  };
+}
+
+export const createSellerProduct = async (sellerUserId, body) => {
+  await requirePublishing(sellerUserId);
+  const data = pendingProduct(sellerUserId, body);
+  await validateCategory(data.categoryId, data.subcategoryId);
+  const newProduct = await Product.create(data);
 
   const populated = await Product.findById(newProduct._id)
     .populate('categoryId', 'name slug image')
