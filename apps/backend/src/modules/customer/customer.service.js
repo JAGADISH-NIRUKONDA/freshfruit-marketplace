@@ -607,11 +607,23 @@ export const customerService = {
     return user.addresses;
   },
 
+  async getDefaultAddress(customerId) {
+    const user = await User.findById(customerId).select('addresses').lean();
+    if (!user) throw new AppError('Customer not found', 404);
+    const list = user.addresses || [];
+    return list.find((a) => a.isDefault) || list[0] || null;
+  },
+
   async setDefaultAddress(customerId, addressId) {
     const user = await User.findById(customerId);
-    if (!user) throw new Error('Customer not found');
+    if (!user) throw new AppError('Customer not found', 404);
 
-    user.addresses.forEach(a => {
+    const target = (user.addresses || []).find(
+      (a) => a._id.toString() === addressId.toString()
+    );
+    if (!target) throw new AppError('Address not found', 404);
+
+    user.addresses.forEach((a) => {
       a.isDefault = a._id.toString() === addressId.toString();
     });
 

@@ -29,6 +29,7 @@ router.post('/wishlist/:productId', customerController.toggleWishlist);
 
 // 5. Addresses
 router.get('/addresses', customerController.getAddresses);
+router.get('/addresses/default', customerController.getDefaultAddress);
 router.post('/addresses', customerController.addAddress);
 router.put('/addresses/:id', customerController.updateAddress);
 router.delete('/addresses/:id', customerController.deleteAddress);

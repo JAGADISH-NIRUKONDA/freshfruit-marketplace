@@ -138,6 +138,15 @@ export const customerApi = {
     return json.data;
   },
 
+  async getDefaultAddress() {
+    const res = await fetch(`${API_BASE}/customer/addresses/default`, {
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch default address');
+    return json.data;
+  },
+
   async addAddress(addressData) {
     const res = await fetch(`${API_BASE}/customer/addresses`, {
       method: 'POST',

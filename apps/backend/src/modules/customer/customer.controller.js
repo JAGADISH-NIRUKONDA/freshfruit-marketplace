@@ -115,6 +115,15 @@ export const customerController = {
     }
   },
 
+  async getDefaultAddress(req, res, next) {
+    try {
+      const data = await customerService.getDefaultAddress(req.user._id);
+      return successResponse(res, { statusCode: 200, message: 'Default address retrieved', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async addAddress(req, res, next) {
     try {
       const data = await customerService.addAddress(req.user._id, req.body);
