@@ -28,12 +28,19 @@ export default function DeliveryDashboard({ deliveryUser, onLogout, onExitToMark
   const [loading, setLoading] = useState(true);
   const [dashboardData, setDashboardData] = useState(null);
   const [currentDeliveryStatus, setCurrentDeliveryStatus] = useState('in_transit');
+  const [isOnline, setIsOnline] = useState(false);
+  const [togglingAvailability, setTogglingAvailability] = useState(false);
+  const [availabilityMessage, setAvailabilityMessage] = useState(null);
 
   useEffect(() => {
     const fetchDashboard = async () => {
       setLoading(true);
-      const data = await deliveryApi.getDashboard();
+      const [data, available] = await Promise.all([
+        deliveryApi.getDashboard(),
+        deliveryApi.getAvailability().catch(() => false),
+      ]);
       setDashboardData(data);
+      setIsOnline(Boolean(available));
       if (data?.currentDelivery?.status) {
         setCurrentDeliveryStatus(data.currentDelivery.status);
       }
@@ -41,6 +48,30 @@ export default function DeliveryDashboard({ deliveryUser, onLogout, onExitToMark
     };
     fetchDashboard();
   }, []);
+
+  const handleToggleAvailability = async () => {
+    const nextStatus = !isOnline;
+    setTogglingAvailability(true);
+    setAvailabilityMessage(null);
+    try {
+      const res = await deliveryApi.updateAvailability(nextStatus);
+      const updated = res?.data?.isAvailable ?? nextStatus;
+      setIsOnline(Boolean(updated));
+      setAvailabilityMessage({
+        type: 'success',
+        text: res?.message || `You are now ${updated ? 'Online' : 'Offline'}.`,
+      });
+    } catch (err) {
+      setAvailabilityMessage({
+        type: 'error',
+        text:
+          err?.response?.data?.message ||
+          'Failed to update availability status. Please try again.',
+      });
+    } finally {
+      setTogglingAvailability(false);
+    }
+  };
 
   const stats = dashboardData?.stats || {
     todayDeliveries: 12,
@@ -87,6 +118,68 @@ export default function DeliveryDashboard({ deliveryUser, onLogout, onExitToMark
       unreadNotifications={2}
     >
       <div className="space-y-6 text-left">
+        {/* Online / Offline Availability Toggle */}
+        <div className="bg-white rounded-2xl border border-emerald-900/10 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span
+              className={`w-3.5 h-3.5 rounded-full shrink-0 ${
+                isOnline ? 'bg-emerald-500 ring-4 ring-emerald-500/20' : 'bg-gray-400 ring-4 ring-gray-400/20'
+              }`}
+            />
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-sm text-[#191D1A]">Availability Status</span>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                    isOnline
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-gray-100 text-gray-600'
+                  }`}
+                >
+                  {isOnline ? 'Online' : 'Offline'}
+                </span>
+              </div>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {isOnline
+                  ? 'You are visible for new delivery assignments.'
+                  : 'Go online to start receiving delivery requests.'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isOnline}
+            disabled={togglingAvailability}
+            onClick={handleToggleAvailability}
+            className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer disabled:opacity-60 ${
+              isOnline
+                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                : 'bg-gray-200 hover:bg-gray-300 text-gray-800'
+            }`}
+          >
+            {togglingAvailability
+              ? 'Updating...'
+              : isOnline
+              ? 'Go Offline'
+              : 'Go Online'}
+          </button>
+        </div>
+
+        {availabilityMessage && (
+          <div
+            role="status"
+            className={`px-4 py-3 rounded-xl text-xs font-semibold border ${
+              availabilityMessage.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-red-50 border-red-200 text-red-700'
+            }`}
+          >
+            {availabilityMessage.text}
+          </div>
+        )}
+
         {/* 1. TOP KPI CARDS matching collage exactly */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           <StatCard

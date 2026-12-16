@@ -6,6 +6,7 @@ import adminRoutes from './modules/admin/admin.routes.js';
 import sellerRoutes from './modules/seller/seller.routes.js';
 import customerRoutes from './modules/customer/customer.routes.js';
 import marketplaceRoutes from './modules/marketplace/marketplace.routes.js';
+import deliveryRoutes from './modules/delivery/delivery.routes.js';
 import { getDBStatus } from './config/database.js';
 import { notFoundHandler, errorHandler } from './middleware/error.middleware.js';
 import { successResponse } from './utils/response.js';
@@ -67,6 +68,7 @@ app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1/seller', sellerRoutes);
 app.use('/api/v1/customer', customerRoutes);
+app.use('/api/v1/delivery', deliveryRoutes);
 app.use('/api/v1', marketplaceRoutes);
 
 // Error handling middleware
