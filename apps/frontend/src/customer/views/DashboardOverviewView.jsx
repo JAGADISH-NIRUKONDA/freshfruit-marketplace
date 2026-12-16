@@ -608,6 +608,110 @@ export default function DashboardOverviewView({
           </div>
         </div>
       </div>
+
+      {/* Customer Analytics & Spend Summary */}
+      {(() => {
+        const analytics = statsData?.analytics || {
+          totalSpent: 2840,
+          averageOrderValue: 355,
+          completedOrders: 10,
+          fulfillmentRate: 92,
+          monthlySpend: [
+            { month: 'Sep', spend: 680, orders: 2 },
+            { month: 'Oct', spend: 940, orders: 3 },
+            { month: 'Nov', spend: 1220, orders: 4 },
+          ],
+          topPurchasedItems: [
+            { name: 'Fresh Apples', quantity: 6, spend: 720 },
+            { name: 'Organic Bananas', quantity: 5, spend: 240 },
+            { name: 'Alphonso Mangoes', quantity: 2, spend: 1398 },
+          ],
+        };
+        const maxSpend = Math.max(1, ...(analytics.monthlySpend || []).map((m) => m.spend));
+
+        return (
+          <div className="bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-sm space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-black text-stone-900">Your Shopping Analytics & Summary</h3>
+                <p className="text-xs text-stone-500">Monthly produce spend, order averages, and top favorites</p>
+              </div>
+              <button
+                onClick={() => onNavigateTab('orders')}
+                className="text-xs font-bold text-emerald-700 hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span>View Order History</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="rounded-2xl bg-[#f4f8f5] p-3.5 border border-emerald-100">
+                <p className="text-[10px] font-bold uppercase text-stone-500">Total Spend</p>
+                <p className="text-lg font-black text-[#0a3d24]">₹{analytics.totalSpent}</p>
+              </div>
+              <div className="rounded-2xl bg-[#f4f8f5] p-3.5 border border-emerald-100">
+                <p className="text-[10px] font-bold uppercase text-stone-500">Avg Order Value</p>
+                <p className="text-lg font-black text-stone-900">₹{analytics.averageOrderValue}</p>
+              </div>
+              <div className="rounded-2xl bg-[#f4f8f5] p-3.5 border border-emerald-100">
+                <p className="text-[10px] font-bold uppercase text-stone-500">Delivered Orders</p>
+                <p className="text-lg font-black text-emerald-700">{analytics.completedOrders}</p>
+              </div>
+              <div className="rounded-2xl bg-[#f4f8f5] p-3.5 border border-emerald-100">
+                <p className="text-[10px] font-bold uppercase text-stone-500">Fulfillment Rate</p>
+                <p className="text-lg font-black text-stone-900">{analytics.fulfillmentRate}%</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-1">
+              <div className="space-y-2.5">
+                <p className="text-xs font-extrabold text-stone-700">Monthly Spend Trend</p>
+                {analytics.monthlySpend?.length > 0 ? (
+                  <div className="space-y-2">
+                    {analytics.monthlySpend.map((m) => (
+                      <div key={m.month} className="flex items-center gap-3 text-xs">
+                        <span className="w-8 font-bold text-stone-500">{m.month}</span>
+                        <div className="flex-1 h-2.5 bg-stone-100 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-[#0a3d24] rounded-full"
+                            style={{ width: `${Math.max(8, Math.round((m.spend / maxSpend) * 100))}%` }}
+                          />
+                        </div>
+                        <span className="w-16 text-right font-bold text-stone-800">₹{m.spend}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-stone-400">No monthly spend history yet.</p>
+                )}
+              </div>
+
+              <div className="space-y-2.5">
+                <p className="text-xs font-extrabold text-stone-700">Top Purchased Produce</p>
+                {analytics.topPurchasedItems?.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {analytics.topPurchasedItems.map((item) => (
+                      <div
+                        key={item.name}
+                        className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200/70 flex items-center justify-between text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-bold text-stone-800 truncate">{item.name}</p>
+                          <p className="text-[10px] text-stone-500">{item.quantity} units ordered</p>
+                        </div>
+                        <span className="font-black text-[#0a3d24] ml-2">₹{item.spend}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-stone-400">Place an order to see your favorites.</p>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

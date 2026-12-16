@@ -23,6 +23,7 @@ import { runOrderTransaction } from './orderTransaction.js';
 import { buildOrderHistoryQuery } from './orderHistory.js';
 import { buildOrderTracking } from './orderTracking.js';
 import { createOrderNotification } from './orderNotifications.js';
+import { buildCustomerAnalytics } from './customerAnalytics.js';
 import { Order } from '../admin/models/order.model.js';
 import { Product } from '../admin/models/product.model.js';
 import { Review, Coupon, SupportTicket, Notification, PlatformSettings } from '../admin/models/platform.model.js';
@@ -203,7 +204,13 @@ export const customerService = {
       tracking: trackingData,
       recentOrders,
       recommendedProducts,
+      analytics: buildCustomerAnalytics(orders),
     };
+  },
+
+  async getAnalytics(customerId) {
+    const orders = await Order.find({ customerId }).sort({ createdAt: -1 }).lean();
+    return buildCustomerAnalytics(orders);
   },
 
   // 2. Orders Management

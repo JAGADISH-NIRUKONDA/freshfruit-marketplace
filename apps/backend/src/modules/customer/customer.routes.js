@@ -8,8 +8,9 @@ const router = Router();
 router.use(authenticate);
 router.use(authorize('customer', 'admin'));
 
-// 1. Dashboard Overview Stats
+// 1. Dashboard Overview Stats & Analytics
 router.get('/dashboard-stats', customerController.getDashboardStats);
+router.get('/analytics', customerController.getAnalytics);
 
 // 2. Orders & Tracking
 router.get('/orders', customerController.getOrders);
