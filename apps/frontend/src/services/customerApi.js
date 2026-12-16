@@ -46,6 +46,15 @@ export const customerApi = {
     return json.data;
   },
 
+  async getOrderTracking(orderId) {
+    const res = await fetch(`${API_BASE}/customer/orders/${orderId}/tracking`, {
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch order tracking');
+    return json.data;
+  },
+
   async validateCheckout(payload) {
     const res = await fetch(`${API_BASE}/customer/checkout/validate`, {
       method: 'POST',

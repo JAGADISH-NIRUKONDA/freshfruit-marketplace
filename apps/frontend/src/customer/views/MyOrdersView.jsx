@@ -26,6 +26,8 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
   const [pagination, setPagination] = useState({ total: 0, page: 1, pages: 1 });
   const [summary, setSummary] = useState(null);
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [trackingDetails, setTrackingDetails] = useState(null);
+  const [trackingLoading, setTrackingLoading] = useState(false);
   const [isTrackingOpen, setIsTrackingOpen] = useState(false);
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
   const [cancellingId, setCancellingId] = useState(null);
@@ -69,6 +71,22 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
       alert(err.message || 'Failed to cancel order');
     } finally {
       setCancellingId(null);
+    }
+  };
+
+  const handleOpenTracking = async (order) => {
+    setSelectedOrder(order);
+    setTrackingDetails(null);
+    setIsTrackingOpen(true);
+    if (!/^[0-9a-fA-F]{24}$/.test(String(order._id || ''))) return;
+    setTrackingLoading(true);
+    try {
+      const res = await customerApi.getOrderTracking(order._id);
+      if (res) setTrackingDetails(res);
+    } catch {
+      // Fallback to local order status/events
+    } finally {
+      setTrackingLoading(false);
     }
   };
 
@@ -273,10 +291,7 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-stone-100">
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => {
-                        setSelectedOrder(order);
-                        setIsTrackingOpen(true);
-                      }}
+                      onClick={() => handleOpenTracking(order)}
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition cursor-pointer"
                     >
                       <Truck className="w-3.5 h-3.5" />
@@ -348,69 +363,127 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
       )}
 
       {/* TRACKING MODAL */}
-      {isTrackingOpen && selectedOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-6 shadow-2xl relative">
-            <button
-              onClick={() => setIsTrackingOpen(false)}
-              className="absolute top-5 right-5 text-stone-400 hover:text-stone-700 cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
+      {isTrackingOpen && selectedOrder && (() => {
+        const stagesOrder = ['pending', 'packed', 'dispatched', 'in_transit', 'delivered'];
+        const curStatus = (trackingDetails?.status || selectedOrder.status || 'pending').toLowerCase();
+        const curIdx = Math.max(0, stagesOrder.indexOf(curStatus === 'processing' || curStatus === 'accepted' ? 'packed' : curStatus));
+        const isCancelled = trackingDetails?.isCancelled ?? curStatus === 'cancelled';
+        const steps = trackingDetails?.steps || [
+          { key: 'pending', title: 'Order Placed & Confirmed', done: !isCancelled && curIdx >= 0, current: !isCancelled && curIdx === 0, timestamp: selectedOrder.createdAt },
+          { key: 'packed', title: 'Harvested & Packed at Farm', done: !isCancelled && curIdx >= 1, current: !isCancelled && curIdx === 1 },
+          { key: 'dispatched', title: 'Dispatched via Cold-Chain', done: !isCancelled && curIdx >= 2, current: !isCancelled && curIdx === 2 },
+          { key: 'in_transit', title: 'Out for Doorstep Delivery', done: !isCancelled && curIdx >= 3, current: !isCancelled && curIdx === 3 },
+          { key: 'delivered', title: 'Delivered Fresh', done: !isCancelled && curIdx >= 4, current: false },
+        ];
+        const progress = trackingDetails?.progressPercent ?? (isCancelled ? 0 : Math.round(((curIdx + 1) / 5) * 100));
 
-            <div>
-              <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-widest">
-                Real-Time Delivery Status
-              </span>
-              <h3 className="text-xl font-black text-stone-900">
-                Order #{selectedOrder.orderNumber}
-              </h3>
-            </div>
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+            <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-5 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+              <button
+                onClick={() => setIsTrackingOpen(false)}
+                className="absolute top-5 right-5 text-stone-400 hover:text-stone-700 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
 
-            {/* Timeline */}
-            <div className="space-y-5 pl-4 relative">
-              <div className="absolute left-[23px] top-3 bottom-3 w-0.5 bg-stone-200" />
-              {[
-                { title: 'Order Confirmed', time: '10:24 AM', done: true },
-                { title: 'Picked & Packed by Farmer', time: '11:10 AM', done: true },
-                { title: 'Dispatched with Cold-Chain Courier', time: '01:45 PM', done: true },
-                { title: 'Out for Doorstep Delivery', time: '02:30 PM', done: selectedOrder.status === 'in_transit' || selectedOrder.status === 'delivered', current: selectedOrder.status === 'in_transit' },
-                { title: 'Delivered', time: 'Estimated by 5:00 PM', done: selectedOrder.status === 'delivered' },
-              ].map((step, idx) => (
-                <div key={idx} className="relative flex items-start gap-4 z-10">
-                  <div
-                    className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
-                      step.done
-                        ? 'bg-emerald-600 text-white'
-                        : step.current
-                        ? 'bg-emerald-600 text-white ring-4 ring-emerald-100 animate-pulse'
-                        : 'bg-stone-200 text-stone-400'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+              <div>
+                <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-widest">
+                  Real-Time Delivery Tracking
+                </span>
+                <h3 className="text-xl font-black text-stone-900">
+                  Order #{selectedOrder.orderNumber}
+                </h3>
+                {!isCancelled && (
+                  <div className="mt-2 space-y-1">
+                    <div className="flex justify-between text-[11px] font-bold text-stone-600">
+                      <span>{trackingDetails?.currentStageTitle || 'In Progress'}</span>
+                      <span>{progress}%</span>
+                    </div>
+                    <div className="w-full h-2 bg-stone-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-600 rounded-full transition-all duration-300"
+                        style={{ width: `${progress}%` }}
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <p className={`text-xs font-bold ${step.done || step.current ? 'text-stone-900' : 'text-stone-400'}`}>
-                      {step.title}
-                    </p>
-                    <p className="text-[10px] text-stone-500">{step.time}</p>
-                  </div>
+                )}
+              </div>
+
+              {trackingLoading ? (
+                <p className="text-xs text-stone-500">Refreshing live courier status...</p>
+              ) : isCancelled ? (
+                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-bold">
+                  This order was cancelled.
                 </div>
-              ))}
-            </div>
+              ) : null}
 
-            <div className="bg-emerald-50 rounded-2xl p-4 flex items-center gap-3">
-              <Truck className="w-5 h-5 text-emerald-700 shrink-0" />
-              <div className="text-xs">
-                <p className="font-bold text-emerald-900">100% Guaranteed Freshness</p>
-                <p className="text-emerald-700 text-[11px]">
-                  All items transported inside eco-insulated cold packaging.
-                </p>
+              {/* Timeline */}
+              <div className="space-y-4 pl-4 relative">
+                <div className="absolute left-[23px] top-3 bottom-3 w-0.5 bg-stone-200" />
+                {steps.map((step, idx) => (
+                  <div key={step.key || idx} className="relative flex items-start gap-4 z-10">
+                    <div
+                      className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
+                        step.done
+                          ? 'bg-emerald-600 text-white'
+                          : step.current
+                          ? 'bg-emerald-600 text-white ring-4 ring-emerald-100 animate-pulse'
+                          : 'bg-stone-200 text-stone-400'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    </div>
+                    <div>
+                      <p className={`text-xs font-bold ${step.done || step.current ? 'text-stone-900' : 'text-stone-400'}`}>
+                        {step.title}
+                      </p>
+                      <p className="text-[10px] text-stone-500">
+                        {step.timestamp
+                          ? new Date(step.timestamp).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                          : step.done
+                          ? 'Completed'
+                          : 'Pending'}
+                      </p>
+                      {step.note && <p className="text-[10px] text-stone-400">{step.note}</p>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {(trackingDetails?.courier || selectedOrder.deliveryAddress) && (
+                <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200/80 space-y-2 text-xs">
+                  {trackingDetails?.courier && (
+                    <p className="font-bold text-stone-800">
+                      Delivery Partner: {trackingDetails.courier.name}{' '}
+                      {trackingDetails.courier.phone ? `(${trackingDetails.courier.phone})` : ''}
+                    </p>
+                  )}
+                  {selectedOrder.deliveryAddress && (
+                    <p className="text-stone-600 flex items-start gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
+                      <span>
+                        {selectedOrder.deliveryAddress.recipientName} — {selectedOrder.deliveryAddress.street},{' '}
+                        {selectedOrder.deliveryAddress.city}, {selectedOrder.deliveryAddress.pincode}
+                      </span>
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="bg-emerald-50 rounded-2xl p-4 flex items-center gap-3">
+                <Truck className="w-5 h-5 text-emerald-700 shrink-0" />
+                <div className="text-xs">
+                  <p className="font-bold text-emerald-900">100% Guaranteed Freshness</p>
+                  <p className="text-emerald-700 text-[11px]">
+                    All items transported inside eco-insulated cold packaging.
+                  </p>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* INVOICE PREVIEW MODAL */}
       {isInvoiceOpen && selectedOrder && (
