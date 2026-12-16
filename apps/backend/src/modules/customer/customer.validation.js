@@ -96,3 +96,16 @@ export const deleteAccountSchema = z.object({
   }),
   reason: z.string().trim().max(300, 'Reason cannot exceed 300 characters').optional().default(''),
 });
+
+export const updateNotificationPreferencesSchema = z
+  .object({
+    orderUpdates: z.boolean().optional(),
+    promotionsAndOffers: z.boolean().optional(),
+    priceDropsAndRestocks: z.boolean().optional(),
+    emailAlerts: z.boolean().optional(),
+    smsAlerts: z.boolean().optional(),
+    pushAlerts: z.boolean().optional(),
+  })
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
+    message: 'At least one notification preference must be provided',
+  });

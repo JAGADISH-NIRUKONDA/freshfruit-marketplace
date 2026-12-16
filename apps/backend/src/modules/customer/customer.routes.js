@@ -45,6 +45,8 @@ router.post('/coupons/validate', customerController.validateCoupon);
 
 // 8. Notifications
 router.get('/notifications', customerController.getNotifications);
+router.get('/notifications/preferences', customerController.getNotificationPreferences);
+router.put('/notifications/preferences', customerController.updateNotificationPreferences);
 router.patch('/notifications/:id/read', customerController.markNotificationRead);
 router.patch('/notifications/read-all', customerController.markAllNotificationsRead);
 
