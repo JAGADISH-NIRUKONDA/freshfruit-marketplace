@@ -22,8 +22,8 @@ router.get('/stats', authorize('seller'), sellerController.getStats);
 // 3. Product Catalog Management (Scoped to Authenticated Seller)
 router.get('/products', sellerController.getProducts);
 router.post('/products', authorize('seller'), sellerController.createProduct);
-router.get('/products/:id', sellerController.getProductById);
-router.put('/products/:id', sellerController.updateProduct);
+router.get('/products/:id', authorize('seller'), sellerController.getProductById);
+router.put('/products/:id', authorize('seller'), sellerController.updateProduct);
 router.delete('/products/:id', sellerController.deleteProduct);
 
 // 4. Quick Inventory & Stock Adjustment

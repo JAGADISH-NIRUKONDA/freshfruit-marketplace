@@ -32,6 +32,49 @@ import SellerOnboarding from './SellerOnboarding';
 import SellerDocuments from './SellerDocuments';
 import { sellerApi } from '../services/sellerApi';
 
+function editValues(product) {
+  return {
+    name: product.name,
+    categoryId: product.categoryId || '',
+    description: product.description || '',
+    price: product.price,
+    availableQuantity: product.availableQuantity,
+    unit: product.unit || 'kg',
+    grade: product.grade || 'A',
+    harvestDate: product.harvestDate?.slice(0, 10) || '',
+    expiryDate: product.expiryDate?.slice(0, 10) || '',
+    image: product.image || '',
+  };
+}
+
+function UpdateHistory({ entries, categories }) {
+  const format = (field, value) => {
+    if (field === 'categoryId') {
+      return categories.find(cat => (cat._id || cat.id) === value)?.name || value;
+    }
+    return value == null || value === '' ? 'None' : String(value);
+  };
+  return (
+    <details className="rounded-xl bg-stone-50 p-3 text-xs">
+      <summary className="cursor-pointer font-bold">Update history ({entries.length})</summary>
+      {!entries.length && <p className="pt-2">No updates yet.</p>}
+      <ol className="max-h-52 overflow-y-auto divide-y divide-stone-200">
+        {[...entries].reverse().map(({ timestamp, changes }, index) => (
+          <li key={index} className="space-y-1 py-3 break-words">
+            <time dateTime={timestamp} className="font-bold">{new Date(timestamp).toLocaleString()}</time>
+            {changes.map(({ field, previousValue, newValue }) => (
+              <p key={field}>
+                <span className="capitalize">{field === 'categoryId' ? 'Category' : field.replace(/([A-Z])/g, ' $1')}</span>
+                {' · '}{format(field, previousValue)} → {format(field, newValue)}
+              </p>
+            ))}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 function SellerOverview({ stats, error, refresh, navigate, products, restock }) {
   if (error)
     return (
@@ -300,22 +343,16 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
     setIsProductModalOpen(true);
   };
 
-  const handleOpenEditModal = (prod) => {
+  const handleOpenEditModal = async (row) => {
     setProductError('');
-    setEditingProduct(prod);
-    setProductForm({
-      name: prod.name,
-      categoryId: prod.categoryId || categories[0]?._id,
-      price: prod.price,
-      discountPrice: prod.discountPrice || prod.price,
-      unit: prod.unit || '1 kg',
-      availableQuantity: prod.availableQuantity,
-      grade: prod.grade || 'A',
-      isOrganic: prod.isOrganic ?? true,
-      description: prod.description || '',
-      image: prod.image || prod.images?.[0]?.url || '',
-    });
-    setIsProductModalOpen(true);
+    try {
+      const product = await sellerApi.getProductById(row.id || row._id);
+      setEditingProduct(product);
+      setProductForm(editValues(product));
+      setIsProductModalOpen(true);
+    } catch (err) {
+      showToast(err.message || 'Could not load product');
+    }
   };
 
   const handleSaveProduct = async (e) => {
@@ -325,9 +362,19 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
     setSavingProduct(true);
     try {
       if (editingProduct) {
+        const original = editValues(editingProduct);
+        const values = { ...productForm, price: Number(productForm.price),
+          availableQuantity: Number(productForm.availableQuantity) };
+        const changes = Object.fromEntries(
+          Object.entries(values).filter(([key, value]) => value !== original[key])
+        );
+        if (!Object.keys(changes).length) {
+          setProductError('No changes to save.');
+          return;
+        }
         const updated = await sellerApi.updateProduct(
           editingProduct.id || editingProduct._id,
-          productForm
+          { ...changes, updatedAt: editingProduct.updatedAt }
         );
         setProducts((prev) =>
           prev.map((p) =>
@@ -623,9 +670,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                   render: (row) => (
                     <span
                       className={`font-black text-xs ${
-                        row.status === 'pending_approval'
-                          ? 'Pending approval'
-                          : row.availableQuantity <= 0
+                        row.availableQuantity <= 0
                             ? 'text-rose-600'
                             : row.availableQuantity <= 10
                               ? 'text-amber-600'
@@ -641,7 +686,8 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                   label: 'Status',
                   render: (row) => (
                     <OrderStatusBadge
-                      status={row.availableQuantity <= 0 ? 'out_of_stock' : row.status || 'active'}
+                      status={row.status === 'pending_approval' ? 'Pending approval' :
+                        row.availableQuantity <= 0 ? 'out_of_stock' : row.status || 'active'}
                     />
                   ),
                 },
@@ -654,9 +700,9 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                       <button
                         onClick={() => handleOpenEditModal(row)}
                         className="p-1.5 rounded-lg border border-stone-200 hover:bg-stone-50 text-stone-600 transition cursor-pointer"
-                        title="Edit Produce"
+                        title="Edit Product and view update history"
                       >
-                        <Edit2 className="w-3.5 h-3.5" />
+                        <Edit2 className="inline w-3.5 h-3.5" /> Edit Product
                       </button>
                       <button
                         onClick={() => {
@@ -829,7 +875,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
             >
               <div className="flex items-center justify-between pb-3 border-b border-stone-100 mb-4">
                 <h3 className="text-base font-black text-stone-900">
-                  {editingProduct ? 'Edit Harvest Item' : 'Add Product'}
+                  {editingProduct ? 'Edit Product' : 'Add Product'}
                 </h3>
                 <button
                   disabled={savingProduct}
@@ -841,6 +887,12 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
               </div>
 
               <form onSubmit={handleSaveProduct} className="space-y-3.5 text-xs">
+                {editingProduct && (
+                  <UpdateHistory
+                    entries={editingProduct.updateHistory || []}
+                    categories={categories}
+                  />
+                )}
                 <fieldset disabled={savingProduct} className="space-y-3.5">
                   <div>
                     <label htmlFor="product-name" className="font-bold text-stone-700 block mb-1">
@@ -857,61 +909,57 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                     />
                   </div>
 
-                  {!editingProduct && (
-                    <>
-                      <label className="block font-bold text-stone-700">
-                        Category *
-                        <select
+                  <label className="block font-bold text-stone-700">
+                    Category *
+                    <select
+                      required
+                      value={productForm.categoryId}
+                      onChange={(e) =>
+                        setProductForm({ ...productForm, categoryId: e.target.value })
+                      }
+                      className="mt-1 w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50"
+                    >
+                      <option value="">Choose a category</option>
+                      {categories.map((cat) => (
+                        <option key={cat._id || cat.id} value={cat._id || cat.id}>
+                          {cat.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {!categories.length && !loading && (
+                    <button type="button" onClick={loadDashboardData}>
+                      No categories available. Retry
+                    </button>
+                  )}
+                  <label className="block font-bold text-stone-700">
+                    Description *
+                    <textarea
+                      required
+                      value={productForm.description}
+                      onChange={(e) =>
+                        setProductForm({ ...productForm, description: e.target.value })
+                      }
+                      className="mt-1 w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 font-normal"
+                    />
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    {['harvestDate', 'expiryDate'].map((field) => (
+                      <label key={field} className="font-bold text-stone-700">
+                        {field === 'harvestDate' ? 'Harvest date' : 'Expiry date'} *
+                        <input
+                          type="date"
                           required
-                          value={productForm.categoryId}
+                          value={productForm[field]}
+                          min={field === 'expiryDate' ? productForm.harvestDate : undefined}
                           onChange={(e) =>
-                            setProductForm({ ...productForm, categoryId: e.target.value })
-                          }
-                          className="mt-1 w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50"
-                        >
-                          <option value="">Choose a category</option>
-                          {categories.map((cat) => (
-                            <option key={cat._id || cat.id} value={cat._id || cat.id}>
-                              {cat.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      {!categories.length && !loading && (
-                        <button type="button" onClick={loadDashboardData}>
-                          No categories available. Retry
-                        </button>
-                      )}
-                      <label className="block font-bold text-stone-700">
-                        Description *
-                        <textarea
-                          required
-                          value={productForm.description}
-                          onChange={(e) =>
-                            setProductForm({ ...productForm, description: e.target.value })
+                            setProductForm({ ...productForm, [field]: e.target.value })
                           }
                           className="mt-1 w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 font-normal"
                         />
                       </label>
-                      <div className="grid grid-cols-2 gap-3">
-                        {['harvestDate', 'expiryDate'].map((field) => (
-                          <label key={field} className="font-bold text-stone-700">
-                            {field === 'harvestDate' ? 'Harvest date' : 'Expiry date'} *
-                            <input
-                              type="date"
-                              required
-                              value={productForm[field]}
-                              min={field === 'expiryDate' ? productForm.harvestDate : undefined}
-                              onChange={(e) =>
-                                setProductForm({ ...productForm, [field]: e.target.value })
-                              }
-                              className="mt-1 w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 font-normal"
-                            />
-                          </label>
-                        ))}
-                      </div>
-                    </>
-                  )}
+                    ))}
+                  </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label

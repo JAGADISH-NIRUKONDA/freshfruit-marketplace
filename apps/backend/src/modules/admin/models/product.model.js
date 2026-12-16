@@ -96,6 +96,19 @@ const productSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    updateHistory: {
+      type: [new mongoose.Schema({
+        timestamp: { type: Date, default: Date.now },
+        changes: [{
+          _id: false,
+          field: String,
+          previousValue: mongoose.Schema.Types.Mixed,
+          newValue: mongoose.Schema.Types.Mixed,
+        }],
+      }, { _id: false })],
+      select: false,
+      default: undefined,
+    },
     totalSold: {
       type: Number,
       default: 0,
