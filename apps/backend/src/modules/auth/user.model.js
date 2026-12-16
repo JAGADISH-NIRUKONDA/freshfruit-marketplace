@@ -71,6 +71,14 @@ const userSchema = new mongoose.Schema(
       ecoPackaging: { type: Boolean, default: true },
       substituteIfOutOfStock: { type: Boolean, default: false },
     },
+    notificationPreferences: {
+      orderUpdates: { type: Boolean, default: true },
+      promotionsAndOffers: { type: Boolean, default: true },
+      priceDropsAndRestocks: { type: Boolean, default: true },
+      emailAlerts: { type: Boolean, default: true },
+      smsAlerts: { type: Boolean, default: false },
+      pushAlerts: { type: Boolean, default: true },
+    },
     addresses: [
       {
         label: { type: String, default: 'Home' },

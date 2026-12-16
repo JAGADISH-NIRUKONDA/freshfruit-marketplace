@@ -226,6 +226,24 @@ export const customerController = {
     }
   },
 
+  async getNotificationPreferences(req, res, next) {
+    try {
+      const data = await customerService.getNotificationPreferences(req.user._id);
+      return successResponse(res, { statusCode: 200, message: 'Notification preferences retrieved', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async updateNotificationPreferences(req, res, next) {
+    try {
+      const data = await customerService.updateNotificationPreferences(req.user._id, req.body);
+      return successResponse(res, { statusCode: 200, message: 'Notification preferences updated', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   // Tickets
   async getTickets(req, res, next) {
     try {

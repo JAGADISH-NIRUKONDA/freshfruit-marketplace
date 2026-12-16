@@ -8,6 +8,7 @@ import {
   addressSchema,
   updateAddressSchema,
   deleteAccountSchema,
+  updateNotificationPreferencesSchema,
 } from './customer.validation.js';
 import { AppError } from '../../utils/response.js';
 import { Order } from '../admin/models/order.model.js';
@@ -787,6 +788,37 @@ export const customerService = {
   async markAllNotificationsRead(customerId) {
     await Notification.updateMany({ userId: customerId }, { $set: { isRead: true, read: true } });
     return { success: true };
+  },
+
+  async getNotificationPreferences(customerId) {
+    const user = await User.findById(customerId).select('notificationPreferences').lean();
+    if (!user) throw new AppError('Customer not found', 404);
+    return {
+      orderUpdates: true,
+      promotionsAndOffers: true,
+      priceDropsAndRestocks: true,
+      emailAlerts: true,
+      smsAlerts: false,
+      pushAlerts: true,
+      ...(user.notificationPreferences || {}),
+    };
+  },
+
+  async updateNotificationPreferences(customerId, prefData) {
+    const validated = updateNotificationPreferencesSchema.parse(prefData);
+    const setFields = {};
+    for (const [k, v] of Object.entries(validated)) {
+      if (v !== undefined) setFields[`notificationPreferences.${k}`] = v;
+    }
+
+    const user = await User.findByIdAndUpdate(
+      customerId,
+      { $set: setFields },
+      { new: true, runValidators: true }
+    ).select('notificationPreferences');
+
+    if (!user) throw new AppError('Customer not found', 404);
+    return user.notificationPreferences;
   },
 
   // 9. Support Tickets

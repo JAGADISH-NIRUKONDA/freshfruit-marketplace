@@ -261,6 +261,26 @@ export const customerApi = {
     return json.data;
   },
 
+  async getNotificationPreferences() {
+    const res = await fetch(`${API_BASE}/customer/notifications/preferences`, {
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch notification preferences');
+    return json.data;
+  },
+
+  async updateNotificationPreferences(prefData) {
+    const res = await fetch(`${API_BASE}/customer/notifications/preferences`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(prefData),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to update notification preferences');
+    return json.data;
+  },
+
   // 9. Support Tickets
   async getTickets() {
     const res = await fetch(`${API_BASE}/customer/tickets`, {

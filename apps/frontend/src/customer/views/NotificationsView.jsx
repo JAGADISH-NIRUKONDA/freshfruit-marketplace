@@ -1,10 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import { Bell, CheckCheck, Truck, Tag, Shield, Clock } from 'lucide-react';
+import { Bell, CheckCheck, Truck, Tag, Shield, Sliders, Save } from 'lucide-react';
 import { customerApi } from '../../services/customerApi';
 
 export default function NotificationsView() {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [showPrefs, setShowPrefs] = useState(false);
+  const [prefs, setPrefs] = useState({
+    orderUpdates: true,
+    promotionsAndOffers: true,
+    priceDropsAndRestocks: true,
+    emailAlerts: true,
+    smsAlerts: false,
+    pushAlerts: true,
+  });
+  const [savingPrefs, setSavingPrefs] = useState(false);
+  const [prefMessage, setPrefMessage] = useState(null);
 
   const fetchNotifs = async () => {
     setLoading(true);
@@ -20,7 +31,28 @@ export default function NotificationsView() {
 
   useEffect(() => {
     fetchNotifs();
+    customerApi
+      .getNotificationPreferences()
+      .then((data) => {
+        if (data) setPrefs((p) => ({ ...p, ...data }));
+      })
+      .catch(() => {});
   }, []);
+
+  const handleSavePrefs = async (e) => {
+    e.preventDefault();
+    setSavingPrefs(true);
+    setPrefMessage(null);
+    try {
+      const updated = await customerApi.updateNotificationPreferences(prefs);
+      if (updated) setPrefs((p) => ({ ...p, ...updated }));
+      setPrefMessage({ type: 'success', text: 'Notification preferences saved.' });
+    } catch (err) {
+      setPrefMessage({ type: 'error', text: err.message || 'Failed to save preferences' });
+    } finally {
+      setSavingPrefs(false);
+    }
+  };
 
   const handleMarkAllRead = async () => {
     try {
@@ -66,14 +98,98 @@ export default function NotificationsView() {
           </p>
         </div>
 
-        <button
-          onClick={handleMarkAllRead}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-stone-200 hover:bg-stone-50 text-xs font-bold text-stone-700 transition cursor-pointer"
-        >
-          <CheckCheck className="w-3.5 h-3.5 text-emerald-600" />
-          <span>Mark all as read</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowPrefs((s) => !s)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-stone-200 hover:bg-stone-50 text-xs font-bold text-stone-700 transition cursor-pointer"
+          >
+            <Sliders className="w-3.5 h-3.5 text-[#0a3d24]" />
+            <span>{showPrefs ? 'Hide Preferences' : 'Preferences'}</span>
+          </button>
+          <button
+            onClick={handleMarkAllRead}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-stone-200 hover:bg-stone-50 text-xs font-bold text-stone-700 transition cursor-pointer"
+          >
+            <CheckCheck className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Mark all as read</span>
+          </button>
+        </div>
       </div>
+
+      {showPrefs && (
+        <form
+          onSubmit={handleSavePrefs}
+          className="bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-sm space-y-4"
+        >
+          <div className="flex items-center justify-between pb-2 border-b border-stone-100">
+            <h3 className="text-sm font-black text-stone-900">Notification Preferences</h3>
+            <span className="text-[11px] text-stone-400">Choose topics & delivery channels</span>
+          </div>
+
+          {prefMessage && (
+            <div
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold ${
+                prefMessage.type === 'success'
+                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                  : 'bg-rose-50 text-rose-700 border border-rose-200'
+              }`}
+            >
+              {prefMessage.text}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="space-y-2">
+              <p className="font-bold text-stone-700">Notification Topics</p>
+              {[
+                ['orderUpdates', 'Order status & delivery tracking alerts'],
+                ['promotionsAndOffers', 'Seasonal farm deals & coupon offers'],
+                ['priceDropsAndRestocks', 'Wishlist price drops & fresh restocks'],
+              ].map(([key, label]) => (
+                <label key={key} className="flex items-center gap-2 text-stone-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(prefs[key])}
+                    onChange={(e) => setPrefs((p) => ({ ...p, [key]: e.target.checked }))}
+                    className="rounded border-stone-300 text-emerald-700"
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+
+            <div className="space-y-2">
+              <p className="font-bold text-stone-700">Channels</p>
+              {[
+                ['emailAlerts', 'Email notifications'],
+                ['smsAlerts', 'SMS alerts for out-for-delivery'],
+                ['pushAlerts', 'In-app / browser push notifications'],
+              ].map(([key, label]) => (
+                <label key={key} className="flex items-center gap-2 text-stone-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(prefs[key])}
+                    onChange={(e) => setPrefs((p) => ({ ...p, [key]: e.target.checked }))}
+                    className="rounded border-stone-300 text-emerald-700"
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={savingPrefs}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0a3d24] text-white text-xs font-bold hover:bg-emerald-900 disabled:opacity-60 transition cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{savingPrefs ? 'Saving...' : 'Save Preferences'}</span>
+            </button>
+          </div>
+        </form>
+      )}
 
       {loading ? (
         <div className="space-y-3">
