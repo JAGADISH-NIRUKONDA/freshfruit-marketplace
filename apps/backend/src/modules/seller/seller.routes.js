@@ -20,11 +20,13 @@ router.post('/onboarding/submit', authorize('seller'), sellerController.saveOnbo
 router.get('/stats', authorize('seller'), sellerController.getStats);
 
 // 3. Product Catalog Management (Scoped to Authenticated Seller)
-router.get('/products', sellerController.getProducts);
+router.get('/products', authorize('seller'), sellerController.getProducts);
 router.post('/products', authorize('seller'), sellerController.createProduct);
 router.get('/products/:id', authorize('seller'), sellerController.getProductById);
 router.put('/products/:id', authorize('seller'), sellerController.updateProduct);
-router.delete('/products/:id', sellerController.deleteProduct);
+router.delete('/products/:id', authorize('seller'), sellerController.archiveProduct);
+router.patch('/products/:id/archive', authorize('seller'), sellerController.archiveProduct);
+router.patch('/products/:id/restore', authorize('seller'), sellerController.restoreProduct);
 
 // 4. Quick Inventory & Stock Adjustment
 router.patch('/inventory/:id/adjust', sellerController.adjustStock);

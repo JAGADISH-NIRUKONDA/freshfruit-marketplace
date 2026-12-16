@@ -156,7 +156,7 @@ export const customerService = {
     }
 
     // Recommended for You (matching screenshot: Fresh Apples, Bananas, Oranges, Green Grapes)
-    const dbProducts = await Product.find({ isActive: true }).limit(8).lean();
+    const dbProducts = await Product.find({ status: 'active' }).limit(8).lean();
     let recommendedProducts = dbProducts.map(p => ({
       _id: p._id,
       name: p.title || p.name,
