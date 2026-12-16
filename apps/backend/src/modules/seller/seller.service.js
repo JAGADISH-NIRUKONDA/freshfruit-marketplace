@@ -336,6 +336,8 @@ export const getSellerProducts = async (sellerUserId, query = {}) => {
     price: p.price,
     discountPrice: p.discountPrice || p.price,
     unit: p.unit || 'kg',
+    harvestDate: p.harvestDate,
+    expiryDate: p.expiryDate,
     category: p.categoryId?.slug || 'fruits',
     categoryName: p.categoryId?.name || 'Produce',
     categoryId: p.categoryId?._id || p.categoryId,
@@ -364,56 +366,49 @@ export const getSellerProducts = async (sellerUserId, query = {}) => {
 /**
  * 5. Create Seller Product (Strict Ownership Attached)
  */
-export const createSellerProduct = async (sellerUserId, data) => {
-  if (!data.status || data.status === 'active') await requirePublishing(sellerUserId);
-  if (!data.name || !data.name.trim()) {
-    throw new AppError('Product name is required', 400);
-  }
-  if (!data.categoryId) {
-    throw new AppError('Category ID is required', 400);
-  }
-  if (data.price === undefined || data.price < 0) {
-    throw new AppError('Valid price is required', 400);
-  }
+const productCreation = z
+  .object({
+    name: z.string().trim().min(1, 'Enter a product name'),
+    categoryId: z.string().regex(/^[a-f0-9]{24}$/i, 'Choose a valid category'),
+    description: z.string().trim().min(1, 'Enter a description'),
+    price: z.number().finite().positive('Price must be greater than zero'),
+    availableQuantity: z.number().finite().nonnegative('Stock cannot be negative'),
+    unit: z.enum(['kg', 'dozen', 'piece']),
+    harvestDate: z.string().date('Enter a valid harvest date'),
+    expiryDate: z.string().date('Enter a valid expiry date'),
+    grade: z.enum(['A', 'B', 'C']).optional(),
+    image: z
+      .string()
+      .trim()
+      .url()
+      .regex(/^https?:\/\//i)
+      .or(z.literal(''))
+      .optional(),
+    isOrganic: z.boolean().optional(),
+    discountPrice: z.number().finite().positive().optional(),
+  })
+  .refine((data) => data.expiryDate > data.harvestDate, {
+    path: ['expiryDate'],
+    message: 'Expiry must be after harvest',
+  });
 
-  // Validate category exists
-  const category = await Category.findById(data.categoryId);
-  if (!category) {
-    throw new AppError('Selected category does not exist', 404);
+export const createSellerProduct = async (sellerUserId, body) => {
+  await requirePublishing(sellerUserId);
+  const parsed = productCreation.safeParse(body);
+  if (!parsed.success) {
+    const { path, message } = parsed.error.issues[0];
+    throw new AppError([path.join('.'), message].filter(Boolean).join(': '), 400);
   }
-
-  // Process images
-  let images = [];
-  if (Array.isArray(data.images) && data.images.length > 0) {
-    images = data.images.map((img, idx) => ({
-      url: typeof img === 'string' ? img : img.url,
-      isPrimary: idx === 0,
-    }));
-  } else if (data.image) {
-    images = [{ url: data.image, isPrimary: true }];
-  } else {
-    images = [
-      {
-        url: 'https://images.unsplash.com/photo-1610832958506-aa56368176cf?auto=format&fit=crop&w=800&q=80',
-        isPrimary: true,
-      },
-    ];
-  }
+  const { image, ...data } = parsed.data;
+  const category = await Category.findOne({ _id: data.categoryId, isActive: { $ne: false } });
+  if (!category) throw new AppError('Choose an available category', 400);
 
   const newProduct = await Product.create({
-    name: data.name.trim(),
-    description: data.description ? data.description.trim() : '',
-    categoryId: category._id,
-    sellerId: new mongoose.Types.ObjectId(sellerUserId),
-    price: Number(data.price),
-    discountPrice: data.discountPrice ? Number(data.discountPrice) : Number(data.price),
-    unit: data.unit ? data.unit.trim() : 'kg',
-    availableQuantity: data.availableQuantity !== undefined ? Math.max(0, Number(data.availableQuantity)) : 10,
-    minOrderQuantity: data.minOrderQuantity ? Number(data.minOrderQuantity) : 1,
-    grade: data.grade || 'A',
-    isOrganic: data.isOrganic !== undefined ? Boolean(data.isOrganic) : true,
-    status: data.status || 'active',
-    images,
+    ...data,
+    sellerId: sellerUserId,
+    status: 'pending_approval',
+    discountPrice: data.discountPrice ?? data.price,
+    images: image || category.image ? [{ url: image || category.image, isPrimary: true }] : [],
   });
 
   const populated = await Product.findById(newProduct._id)
@@ -421,6 +416,9 @@ export const createSellerProduct = async (sellerUserId, data) => {
     .lean();
 
   return {
+    harvestDate: populated.harvestDate,
+    expiryDate: populated.expiryDate,
+    categoryId: populated.categoryId?._id,
     id: populated._id,
     _id: populated._id,
     name: populated.name,
@@ -463,6 +461,8 @@ export const getSellerProductById = async (sellerUserId, productId) => {
     price: product.price,
     discountPrice: product.discountPrice || product.price,
     unit: product.unit,
+    harvestDate: product.harvestDate,
+    expiryDate: product.expiryDate,
     categoryId: product.categoryId?._id,
     category: product.categoryId?.slug,
     categoryName: product.categoryId?.name,
@@ -498,7 +498,12 @@ export const updateSellerProduct = async (sellerUserId, productId, data) => {
   }
   if (data.grade !== undefined) product.grade = data.grade;
   if (data.isOrganic !== undefined) product.isOrganic = Boolean(data.isOrganic);
-  if (data.status !== undefined) product.status = data.status;
+  if (data.status !== undefined && data.status !== product.status) {
+    if (!['active', 'inactive'].includes(product.status) || !['active', 'inactive'].includes(data.status)) {
+      throw new AppError('Only an administrator can change product approval', 403);
+    }
+    product.status = data.status;
+  }
   if (product.status === 'active') await requirePublishing(sellerUserId);
 
   if (data.categoryId) {

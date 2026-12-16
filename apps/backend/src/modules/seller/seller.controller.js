@@ -72,7 +72,7 @@ export const createProduct = async (req, res, next) => {
     const data = await sellerService.createSellerProduct(req.user._id, req.body);
     return successResponse(res, {
       statusCode: 201,
-      message: 'Product created and listed successfully',
+      message: 'Product submitted for approval',
       data: { product: data },
     });
   } catch (err) {
