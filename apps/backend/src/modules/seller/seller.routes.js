@@ -8,6 +8,7 @@ const router = Router();
 // Protect all seller routes with authentication and server-side seller/admin role check
 router.use(authenticate, authorize('seller', 'admin'));
 router.use('/documents', documentRoutes);
+router.get('/account-status', authorize('seller'), sellerController.getAccountStatus);
 
 // 1. Seller Profile
 router.get('/profile', sellerController.getProfile);

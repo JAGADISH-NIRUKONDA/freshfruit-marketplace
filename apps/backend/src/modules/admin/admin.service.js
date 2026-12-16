@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { checkNewOrder, requirePublishing, verificationState } from '../seller/seller.eligibility.js';
 import { User } from '../auth/user.model.js';
 import { Category } from './models/category.model.js';
 import { Product } from './models/product.model.js';
@@ -302,11 +303,14 @@ export const getSellers = async ({ status, search, page = 1, limit = 15 }) => {
 };
 
 export const updateSellerVerification = async (farmerId, status, rejectionReason = '', adminUser) => {
+  if (adminUser?.role !== 'admin') throw new AppError('Administrator access required', 403);
+  status = verificationState(status);
+  if (typeof rejectionReason !== 'string') throw new AppError('Invalid restriction reason', 400);
   const profile = await FarmerProfile.findById(farmerId);
   if (!profile) throw new AppError('Farmer profile not found', 404);
 
   profile.verificationStatus = status;
-  if (rejectionReason) profile.rejectionReason = rejectionReason;
+  profile.rejectionReason = ['rejected', 'suspended'].includes(status) ? rejectionReason.trim() : '';
   await profile.save();
 
   await logAudit({
@@ -363,6 +367,7 @@ export const updateProductStatus = async (productId, status, rejectionReason = '
   if (!product) throw new AppError('Product not found', 404);
 
   product.status = status;
+  if (product.status === 'active') await requirePublishing(product.sellerId);
   if (rejectionReason) product.rejectionReason = rejectionReason;
   await product.save();
 
@@ -547,6 +552,9 @@ export const updateOrderStatus = async (orderId, newStatus, note = '', adminUser
   }
 
   const prevStatus = order.status;
+  if (['processing', 'accepted', 'dispatched', 'in_transit', 'delivered'].includes(newStatus)) {
+    await checkNewOrder(order);
+  }
   order.status = newStatus;
   order.events.push({
     status: newStatus,
@@ -643,6 +651,7 @@ export const assignDeliveryPartner = async ({ orderId, partnerId }, adminUser) =
   const [order, partner] = await Promise.all([Order.findById(orderId), User.findById(partnerId)]);
   if (!order) throw new AppError('Order not found', 404);
   if (!partner) throw new AppError('Delivery partner not found', 404);
+  await checkNewOrder(order);
 
   const assignment = await DeliveryAssignment.create({
     orderId: order._id,

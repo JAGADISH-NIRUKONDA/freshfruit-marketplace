@@ -35,7 +35,7 @@ function Preview({ blob, title }) {
   );
 }
 
-export default function SellerDocuments() {
+export default function SellerDocuments({ onStatusChange }) {
   const [files, setFiles] = useState(null);
   const [busy, setBusy] = useState('loading');
   const [error, setError] = useState('');
@@ -47,6 +47,7 @@ export default function SellerDocuments() {
     setError('');
     try {
       setFiles(await sellerApi.documents());
+      onStatusChange();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -66,8 +67,10 @@ export default function SellerDocuments() {
     setBusy(file ? 'Uploading...' : 'Opening preview...');
     try {
       const data = await sellerApi.documents(file ? kind : revision, file);
-      if (file) setFiles((prev) => [...prev.filter((item) => item.kind !== kind), data]);
-      else setPreview({ kind, blob: data });
+      if (file) {
+        setFiles((prev) => [...prev.filter((item) => item.kind !== kind), data]);
+        onStatusChange();
+      } else setPreview({ kind, blob: data });
     } catch (err) {
       setError(err.message);
     } finally {

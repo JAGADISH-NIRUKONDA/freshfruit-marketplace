@@ -9,6 +9,15 @@ const getAuthHeaders = () => {
 };
 
 export const sellerApi = {
+  async getAccountStatus() {
+    const res = await fetch(`${API_BASE}/seller/account-status`, {
+      headers: getAuthHeaders(),
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error('Could not check seller eligibility');
+    return (await res.json()).data;
+  },
+
   async documents(path = '', file) {
     const headers = getAuthHeaders();
     if (file) headers['Content-Type'] = file.type;
