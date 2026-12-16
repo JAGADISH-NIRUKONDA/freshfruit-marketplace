@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import {
   Search,
-  Filter,
   Star,
   ShoppingCart,
   Heart,
   SlidersHorizontal,
-  ChevronDown,
   Sparkles,
   Check,
+  X,
+  Clock,
 } from 'lucide-react';
 import { marketplaceApi } from '../../services/marketplaceApi';
 
@@ -18,14 +18,57 @@ export default function ShopProductsView({
   wishlistIds = [],
   onOpenProductDetails,
   initialCategory = 'all',
+  initialSearch = '',
 }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialSearch);
+  const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
+  const [suggestions, setSuggestions] = useState([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [recentSearches, setRecentSearches] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('ff_recent_searches') || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const [organicOnly, setOrganicOnly] = useState(false);
+  const [minRating, setMinRating] = useState('');
   const [sortBy, setSortBy] = useState('rating');
   const [addedIds, setAddedIds] = useState([]);
+
+  useEffect(() => {
+    setSearchQuery(initialSearch);
+    setDebouncedSearch(initialSearch);
+  }, [initialSearch]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const trimmed = searchQuery.trim();
+      setDebouncedSearch(trimmed);
+      if (trimmed.length >= 2) {
+        marketplaceApi.getSearchSuggestions(trimmed).then(setSuggestions).catch(() => setSuggestions([]));
+      } else {
+        setSuggestions([]);
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const recordSearch = (term) => {
+    const t = term.trim();
+    if (!t) return;
+    setRecentSearches((prev) => {
+      const next = [t, ...prev.filter((item) => item.toLowerCase() !== t.toLowerCase())].slice(0, 5);
+      try {
+        localStorage.setItem('ff_recent_searches', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
 
   useEffect(() => {
     async function loadShopData() {
@@ -34,8 +77,10 @@ export default function ShopProductsView({
         const [prodRes, catRes] = await Promise.all([
           marketplaceApi.getProducts({
             category: selectedCategory,
-            search: searchQuery,
+            search: debouncedSearch,
             sort: sortBy,
+            organic: organicOnly,
+            minRating,
             limit: 40,
           }),
           marketplaceApi.getCategories().catch(() => []),
@@ -55,7 +100,7 @@ export default function ShopProductsView({
     }
 
     loadShopData();
-  }, [selectedCategory, searchQuery, sortBy]);
+  }, [selectedCategory, debouncedSearch, sortBy, organicOnly, minRating]);
 
   const handleAdd = (product) => {
     onAddToCart(product);
@@ -80,21 +125,107 @@ export default function ShopProductsView({
       {/* Search & Filter Header Bar */}
       <div className="bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-          {/* Search Input */}
+          {/* Search Input with Live Suggestions & Recent Searches */}
           <div className="relative flex-1">
             <Search className="w-5 h-5 text-stone-400 absolute left-4 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search fruits, vegetables, organic harvests..."
-              className="w-full pl-12 pr-4 py-3 rounded-2xl bg-[#f8faf8] border border-stone-200 text-sm focus:outline-none focus:border-emerald-600 focus:bg-white transition"
+              onFocus={() => setShowSuggestions(true)}
+              onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  recordSearch(searchQuery);
+                  setShowSuggestions(false);
+                }
+              }}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setShowSuggestions(true);
+              }}
+              placeholder="Search fruits, vegetables, tags, or origins..."
+              className="w-full pl-12 pr-10 py-3 rounded-2xl bg-[#f8faf8] border border-stone-200 text-sm focus:outline-none focus:border-emerald-600 focus:bg-white transition"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setDebouncedSearch('');
+                  setSuggestions([]);
+                }}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+
+            {showSuggestions && (suggestions.length > 0 || (!searchQuery && recentSearches.length > 0)) && (
+              <div className="absolute left-0 right-0 mt-1.5 bg-white border border-stone-200 rounded-2xl shadow-xl z-30 p-2 space-y-1 text-xs">
+                {suggestions.length > 0 ? (
+                  suggestions.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onMouseDown={() => {
+                        setSearchQuery(s.name);
+                        setDebouncedSearch(s.name);
+                        recordSearch(s.name);
+                        setShowSuggestions(false);
+                      }}
+                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-emerald-50 text-left cursor-pointer"
+                    >
+                      <span className="font-bold text-stone-800">{s.name}</span>
+                      <span className="text-[11px] text-emerald-700 font-semibold">₹{s.price}/{s.unit}</span>
+                    </button>
+                  ))
+                ) : (
+                  <div className="space-y-1">
+                    <p className="px-3 py-1 text-[10px] font-bold uppercase text-stone-400">Recent Searches</p>
+                    {recentSearches.map((term) => (
+                      <button
+                        key={term}
+                        type="button"
+                        onMouseDown={() => {
+                          setSearchQuery(term);
+                          setDebouncedSearch(term);
+                          setShowSuggestions(false);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-stone-50 text-stone-700 cursor-pointer"
+                      >
+                        <Clock className="w-3.5 h-3.5 text-stone-400" />
+                        <span>{term}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
-          {/* Sort Dropdown */}
-          <div className="flex items-center gap-2 shrink-0">
-            <SlidersHorizontal className="w-4 h-4 text-stone-500" />
+          {/* Search Modifiers + Sort Dropdown */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setOrganicOnly((v) => !v)}
+              className={`px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer transition ${
+                organicOnly
+                  ? 'bg-emerald-700 text-white border-emerald-700'
+                  : 'bg-[#f8faf8] text-stone-700 border-stone-200 hover:bg-stone-100'
+              }`}
+            >
+              Organic Only
+            </button>
+            <select
+              value={minRating}
+              onChange={(e) => setMinRating(e.target.value)}
+              className="bg-[#f8faf8] border border-stone-200 rounded-xl px-2.5 py-2 text-xs font-bold text-stone-800 focus:outline-none focus:border-emerald-600 cursor-pointer"
+            >
+              <option value="">Any Rating</option>
+              <option value="4">4★ & up</option>
+              <option value="4.5">4.5★ & up</option>
+            </select>
+            <SlidersHorizontal className="w-4 h-4 text-stone-500 ml-1" />
             <span className="text-xs font-bold text-stone-600">Sort By:</span>
             <select
               value={sortBy}

@@ -497,6 +497,7 @@ export default function CustomerDashboard({
 
           {activeTab === 'shop' && (
             <ShopProductsView
+              initialSearch={headerSearch}
               onAddToCart={onAddToCart}
               onToggleWishlist={onToggleWishlist}
               wishlistIds={wishlist}
