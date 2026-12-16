@@ -297,9 +297,8 @@ export const getSellerProducts = async (sellerUserId, query = {}) => {
         { _id: category.match(/^[0-9a-fA-F]{24}$/) ? category : null },
       ],
     });
-    if (cat) {
-      filter.categoryId = cat._id;
-    }
+    if (!cat) throw new AppError('Unknown category', 400);
+    filter[cat.parentId ? 'subcategoryId' : 'categoryId'] = cat._id;
   }
 
   if (search && search.trim()) {
@@ -323,6 +322,7 @@ export const getSellerProducts = async (sellerUserId, query = {}) => {
   const [products, total] = await Promise.all([
     Product.find(filter)
       .populate('categoryId', 'name slug image')
+      .populate('subcategoryId', 'name slug')
       .sort(sortOption)
       .skip(skip)
       .limit(parsedLimit)
@@ -342,7 +342,9 @@ export const getSellerProducts = async (sellerUserId, query = {}) => {
     expiryDate: p.expiryDate,
     category: p.categoryId?.slug || 'fruits',
     categoryName: p.categoryId?.name || 'Produce',
+    subcategoryName: p.subcategoryId?.name || '',
     categoryId: p.categoryId?._id || p.categoryId,
+    subcategoryId: p.subcategoryId?._id || null,
     availableQuantity: p.availableQuantity,
     minOrderQuantity: p.minOrderQuantity || 1,
     grade: p.grade || 'A',
@@ -374,6 +376,7 @@ const productFields = z
   .object({
     name: z.string().trim().min(1, 'Enter a product name'),
     categoryId: z.string().regex(/^[a-f0-9]{24}$/i, 'Choose a valid category'),
+    subcategoryId: z.string().regex(/^[a-f0-9]{24}$/i, 'Choose a valid subcategory').nullish(),
     description: z.string().trim().min(1, 'Enter a description'),
     price: z.number().finite().positive('Price must be greater than zero'),
     availableQuantity: z.number().finite().nonnegative('Stock cannot be negative'),
@@ -389,6 +392,16 @@ const productCreation = productFields.refine((data) => data.expiryDate > data.ha
     message: 'Expiry must be after harvest',
   });
 
+async function validateCategory(categoryId, subcategoryId) {
+  const active = { isActive: { $ne: false } };
+  if (!(await Category.exists({ _id: categoryId, parentId: null, ...active }))) {
+    throw new AppError('Choose an available category', 400);
+  }
+  if (subcategoryId && !(await Category.exists({ _id: subcategoryId, parentId: categoryId, ...active }))) {
+    throw new AppError('Choose an active subcategory belonging to this category', 400);
+  }
+}
+
 export const createSellerProduct = async (sellerUserId, body) => {
   await requirePublishing(sellerUserId);
   const parsed = productCreation.safeParse(body);
@@ -397,8 +410,7 @@ export const createSellerProduct = async (sellerUserId, body) => {
     throw new AppError([path.join('.'), message].filter(Boolean).join(': '), 400);
   }
   const data = parsed.data;
-  const category = await Category.findOne({ _id: data.categoryId, isActive: { $ne: false } });
-  if (!category) throw new AppError('Choose an available category', 400);
+  await validateCategory(data.categoryId, data.subcategoryId);
 
   const newProduct = await Product.create({
     ...data,
@@ -410,12 +422,14 @@ export const createSellerProduct = async (sellerUserId, body) => {
 
   const populated = await Product.findById(newProduct._id)
     .populate('categoryId', 'name slug image')
+    .populate('subcategoryId', 'name slug')
     .lean();
 
   return {
     harvestDate: populated.harvestDate,
     expiryDate: populated.expiryDate,
     categoryId: populated.categoryId?._id,
+    subcategoryId: populated.subcategoryId?._id || null,
     id: populated._id,
     _id: populated._id,
     name: populated.name,
@@ -425,6 +439,7 @@ export const createSellerProduct = async (sellerUserId, body) => {
     unit: populated.unit,
     category: populated.categoryId?.slug,
     categoryName: populated.categoryId?.name,
+    subcategoryName: populated.subcategoryId?.name || '',
     availableQuantity: populated.availableQuantity,
     grade: populated.grade,
     isOrganic: populated.isOrganic,
@@ -441,6 +456,7 @@ export const getSellerProductById = async (sellerUserId, productId) => {
   const product = await Product.findById(productId)
     .select('+updateHistory')
     .populate('categoryId', 'name slug image')
+    .populate('subcategoryId', 'name slug')
     .lean();
 
   if (!product) {
@@ -462,8 +478,10 @@ export const getSellerProductById = async (sellerUserId, productId) => {
     harvestDate: product.harvestDate,
     expiryDate: product.expiryDate,
     categoryId: product.categoryId?._id,
+    subcategoryId: product.subcategoryId?._id || null,
     category: product.categoryId?.slug,
     categoryName: product.categoryId?.name,
+    subcategoryName: product.subcategoryId?.name || '',
     availableQuantity: product.availableQuantity,
     grade: product.grade,
     isOrganic: product.isOrganic,
@@ -493,6 +511,7 @@ async function saveProductChanges(product, values) {
   for (const [field, newValue] of Object.entries(values)) {
     let previousValue = product[field];
     if (field === 'categoryId') previousValue = String(product.categoryId);
+    if (field === 'subcategoryId') previousValue = product.subcategoryId?.toString() ?? null;
     if (field === 'harvestDate' || field === 'expiryDate') previousValue = dateOnly(product[field]);
     if (previousValue === newValue) continue;
     changes.push({ field, previousValue: previousValue ?? null, newValue });
@@ -530,8 +549,12 @@ export const updateSellerProduct = async (sellerUserId, productId, body) => {
     }
   }
   if ((data.status ?? product.status) === 'active') await requirePublishing(sellerUserId);
-  if (data.categoryId && !(await Category.exists({ _id: data.categoryId, isActive: { $ne: false } }))) {
-    throw new AppError('Choose an available category', 400);
+  if (data.categoryId || data.subcategoryId !== undefined) {
+    if (data.categoryId && !product.categoryId.equals(data.categoryId) && data.subcategoryId === undefined) {
+      data.subcategoryId = null;
+    }
+    await validateCategory(data.categoryId || product.categoryId,
+      data.subcategoryId === undefined ? product.subcategoryId : data.subcategoryId);
   }
   if (data.harvestDate || data.expiryDate) {
     const harvest = data.harvestDate ?? dateOnly(product.harvestDate);

@@ -388,11 +388,30 @@ export const updateProductStatus = async (productId, status, rejectionReason = '
 };
 
 // 6. Category Management
+const categoryProducts = (id) => ({ $or: [{ categoryId: id }, { subcategoryId: id }] });
+
+async function checkParent(parentId, id) {
+  if (!parentId) return;
+  if (!mongoose.isObjectIdOrHexString(parentId) || String(parentId).toLowerCase() === String(id) ||
+      !(await Category.exists({ _id: parentId, parentId: null }))) {
+    throw new AppError('Select a top-level parent category', 400);
+  }
+}
+
+async function requireUnusedCategory(id) {
+  if (await Product.exists(categoryProducts(id))) {
+    throw new AppError('Reassign all products before moving or deleting this category', 400);
+  }
+  if (await Category.exists({ parentId: id })) {
+    throw new AppError('Move or delete the subcategories first', 400);
+  }
+}
+
 export const getCategories = async () => {
   const categories = await Category.find().sort({ sortOrder: 1, name: 1 }).lean();
   const withCounts = await Promise.all(
     categories.map(async (cat) => {
-      const productCount = await Product.countDocuments({ categoryId: cat._id });
+      const productCount = await Product.countDocuments(categoryProducts(cat._id));
       return { ...cat, productCount };
     })
   );
@@ -400,6 +419,7 @@ export const getCategories = async () => {
 };
 
 export const createCategory = async (data, adminUser) => {
+  await checkParent(data.parentId);
   const existing = await Category.findOne({ slug: data.slug });
   if (existing) throw new AppError('Category slug already exists', 409);
 
@@ -416,8 +436,17 @@ export const createCategory = async (data, adminUser) => {
 };
 
 export const updateCategory = async (id, data, adminUser) => {
-  const category = await Category.findByIdAndUpdate(id, data, { new: true });
+  const category = await Category.findById(id);
   if (!category) throw new AppError('Category not found', 404);
+  if (data.parentId !== undefined && String(data.parentId) !== String(category.parentId)) {
+    await checkParent(data.parentId, category.id);
+    await requireUnusedCategory(id);
+    category.parentId = data.parentId;
+  }
+  for (const key of ['name', 'slug', 'description', 'image', 'isActive', 'sortOrder']) {
+    if (data[key] !== undefined) category[key] = data[key];
+  }
+  await category.save();
 
   await logAudit({
     adminId: adminUser._id,
@@ -431,10 +460,7 @@ export const updateCategory = async (id, data, adminUser) => {
 };
 
 export const deleteCategory = async (id, adminUser) => {
-  const productsCount = await Product.countDocuments({ categoryId: id });
-  if (productsCount > 0) {
-    throw new AppError(`Cannot delete category with ${productsCount} active products. Reassign products first.`, 400);
-  }
+  await requireUnusedCategory(id);
 
   const category = await Category.findByIdAndDelete(id);
   if (!category) throw new AppError('Category not found', 404);
