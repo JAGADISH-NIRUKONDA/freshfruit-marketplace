@@ -35,6 +35,7 @@ import OffersView from './views/OffersView';
 import NotificationsView from './views/NotificationsView';
 import HelpSupportView from './views/HelpSupportView';
 import ProfileView from './views/ProfileView';
+import ProductDetailsModal from '../components/ProductDetailsModal';
 
 export default function CustomerDashboard({
   customerUser,
@@ -54,6 +55,7 @@ export default function CustomerDashboard({
   const [profileUser, setProfileUser] = useState(customerUser);
   const [headerSearch, setHeaderSearch] = useState('');
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState(null);
 
   // Sync / Load customer stats from API
   const refreshStats = async () => {
@@ -489,9 +491,7 @@ export default function CustomerDashboard({
               onAddToCart={onAddToCart}
               onToggleWishlist={onToggleWishlist}
               wishlistIds={wishlist}
-              onOpenProductDetails={(prod) => {
-                setActiveTab('shop');
-              }}
+              onOpenProductDetails={(prod) => setSelectedProduct(prod)}
             />
           )}
 
@@ -501,9 +501,7 @@ export default function CustomerDashboard({
               onAddToCart={onAddToCart}
               onToggleWishlist={onToggleWishlist}
               wishlistIds={wishlist}
-              onOpenProductDetails={(prod) => {
-                // handle detail
-              }}
+              onOpenProductDetails={(prod) => setSelectedProduct(prod)}
             />
           )}
 
@@ -571,6 +569,21 @@ export default function CustomerDashboard({
           )}
         </main>
       </div>
+
+      <ProductDetailsModal
+        product={selectedProduct}
+        isOpen={Boolean(selectedProduct)}
+        onClose={() => setSelectedProduct(null)}
+        onAddToCart={(prod) => {
+          if (onAddToCart) onAddToCart(prod);
+        }}
+        isWishlisted={
+          selectedProduct ? wishlist.includes(selectedProduct.id || selectedProduct._id) : false
+        }
+        onToggleWishlist={(id) => {
+          if (onToggleWishlist) onToggleWishlist(id);
+        }}
+      />
     </div>
   );
 }
