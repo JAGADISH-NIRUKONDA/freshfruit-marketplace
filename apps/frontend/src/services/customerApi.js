@@ -76,6 +76,15 @@ export const customerApi = {
     return json.data;
   },
 
+  async validateCartStock() {
+    const res = await fetch(`${API_BASE}/customer/cart/validate-stock`, {
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to validate cart stock');
+    return json.data;
+  },
+
   async addToCart(productId, quantity = 1) {
     const res = await fetch(`${API_BASE}/customer/cart`, {
       method: 'POST',

@@ -38,7 +38,7 @@ describe('PR #46: Cart Quantity and Item Validation', () => {
 
       Product.findById = () => ({
         select: () => ({
-          lean: async () => ({ _id: pid, name: 'Bulk Mangoes', status: 'active', minOrderQuantity: 3 }),
+          lean: async () => ({ _id: pid, name: 'Bulk Mangoes', status: 'active', minOrderQuantity: 3, availableQuantity: 20 }),
         }),
       });
       User.findById = async () => ({ _id: 'cust1', cart: [], save: async () => {} });

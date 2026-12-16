@@ -19,6 +19,7 @@ router.patch('/orders/:id/cancel', customerController.cancelOrder);
 
 // 3. Cart
 router.get('/cart', customerController.getCart);
+router.get('/cart/validate-stock', customerController.validateCartStock);
 router.post('/cart', customerController.addToCart);
 router.post('/cart/sync', customerController.syncCart);
 router.put('/cart/:productId', customerController.updateCartQuantity);

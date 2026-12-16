@@ -58,6 +58,12 @@ export default function CartCheckoutView({
     }
   };
 
+  const stockIssues = cartItems.filter((item) => {
+    const available = typeof item.inStock === 'number' ? item.inStock : item.stock ?? 50;
+    return available <= 0 || (item.quantity || 1) > available;
+  });
+  const hasStockIssues = stockIssues.length > 0;
+
   const subtotal = cartItems.reduce((acc, item) => {
     const price = item.discountPrice || item.price || 100;
     return acc + price * (item.quantity || 1);
@@ -193,10 +199,18 @@ export default function CartCheckoutView({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Items List (7/12) */}
           <div className="lg:col-span-7 space-y-4">
+            {hasStockIssues && (
+              <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl px-4 py-3 text-xs font-bold">
+                Some items exceed available farm stock or are sold out. Adjust quantities before checkout.
+              </div>
+            )}
             <div className="bg-white rounded-3xl border border-stone-200/80 p-5 space-y-3 shadow-sm divide-y divide-stone-100">
               {cartItems.map((item) => {
                 const id = item.productId || item.id || item._id;
                 const price = item.discountPrice || item.price || 100;
+                const available = typeof item.inStock === 'number' ? item.inStock : item.stock ?? 50;
+                const isOutOfStock = available <= 0;
+                const exceedsStock = !isOutOfStock && (item.quantity || 1) > available;
                 const img =
                   item.image ||
                   item.images?.[0]?.url ||
@@ -217,6 +231,11 @@ export default function CartCheckoutView({
                         <p className="text-[11px] font-bold text-[#0a3d24]">
                           ₹{price} <span className="text-[10px] text-stone-400 font-normal">/{item.unit || 'kg'}</span>
                         </p>
+                        {(isOutOfStock || exceedsStock) && (
+                          <p className="text-[10px] font-bold text-rose-600">
+                            {isOutOfStock ? 'Out of stock' : `Only ${available} available in stock`}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -233,8 +252,8 @@ export default function CartCheckoutView({
                         <span className="text-xs font-bold px-2">{item.quantity || 1}</span>
                         <button
                           onClick={() => onUpdateQuantity && onUpdateQuantity(id, 1)}
-                          disabled={(item.quantity || 1) >= 50}
-                          title={(item.quantity || 1) >= 50 ? 'Maximum 50 units per item' : 'Increase quantity'}
+                          disabled={(item.quantity || 1) >= Math.min(50, available)}
+                          title={(item.quantity || 1) >= available ? `Only ${available} in stock` : 'Increase quantity'}
                           className="w-6 h-6 rounded-lg bg-white text-stone-700 flex items-center justify-center hover:bg-stone-200 disabled:opacity-40 transition cursor-pointer"
                         >
                           <Plus className="w-3 h-3" />
@@ -420,10 +439,16 @@ export default function CartCheckoutView({
               {/* Place Order CTA */}
               <button
                 onClick={handlePlaceOrder}
-                disabled={isSubmitting}
+                disabled={isSubmitting || hasStockIssues}
                 className="w-full py-3.5 rounded-2xl bg-[#0a3d24] hover:bg-[#072c1a] text-white text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
               >
-                <span>{isSubmitting ? 'Placing Order...' : 'Confirm & Place Order'}</span>
+                <span>
+                  {hasStockIssues
+                    ? 'Resolve Stock Issues First'
+                    : isSubmitting
+                    ? 'Placing Order...'
+                    : 'Confirm & Place Order'}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
