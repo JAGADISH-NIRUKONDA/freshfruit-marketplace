@@ -84,6 +84,63 @@ function UpdateHistory({ entries, categories }) {
   );
 }
 
+function SetStockInput({ productId, currentQuantity, updatedAt, onSetStock, disabled }) {
+  const [value, setValue] = useState('');
+  const [isOpen, setIsOpen] = useState(false);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const qty = parseInt(value, 10);
+    if (!isNaN(qty) && qty >= 0) {
+      onSetStock(productId, qty, updatedAt);
+    }
+    setIsOpen(false);
+    setValue('');
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="flex items-center gap-1">
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        disabled={disabled}
+        className="px-2 py-1 bg-stone-100 border border-stone-200 rounded-lg text-xs font-bold text-stone-700 hover:bg-stone-200 disabled:opacity-40 cursor-pointer"
+        title="Set exact quantity"
+      >
+        Set
+      </button>
+      {isOpen && (
+        <div className="flex items-center gap-1">
+          <input
+            type="number"
+            min="0"
+            step="1"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder="Qty"
+            autoFocus
+            className="w-16 px-1.5 py-1 bg-white border border-stone-200 rounded-lg text-xs font-bold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30"
+          />
+          <button
+            type="submit"
+            disabled={disabled || value === ''}
+            className="px-1.5 py-1 bg-[#16A34A] text-white rounded-lg text-xs font-bold hover:bg-[#15803d] shadow-xs cursor-pointer disabled:opacity-40"
+          >
+            OK
+          </button>
+          <button
+            type="button"
+            onClick={() => { setIsOpen(false); setValue(''); }}
+            className="px-1.5 py-1 bg-white border border-stone-200 rounded-lg text-xs font-bold text-stone-600 hover:bg-stone-50 cursor-pointer"
+          >
+            ×
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}
+
 function SellerOverview({ stats, error, refresh, navigate, products, restock }) {
   if (error)
     return (
@@ -308,6 +365,27 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
     return () => { current = false; };
   }, [activeTab, archivePage, archiveVersion]);
 
+  // Inventory state
+  const [inventory, setInventory] = useState(null);
+  const [inventoryPage, setInventoryPage] = useState(1);
+  const [inventoryFilter, setInventoryFilter] = useState({ stockFilter: '', search: '', sort: 'updated_desc' });
+  const [inventoryVersion, refreshInventory] = React.useReducer(n => n + 1, 0);
+  const [adjustingStock, setAdjustingStock] = useState(null);
+
+  useEffect(() => {
+    if (activeTab !== 'inventory') return;
+    let current = true;
+    setInventory(null);
+    sellerApi.getInventory({ ...inventoryFilter, page: inventoryPage })
+      .then(data => {
+        if (!current) return;
+        if (inventoryPage > data.totalPages) setInventoryPage(data.totalPages);
+        else setInventory(data);
+      })
+      .catch(() => { if (current) setInventory({ error: true }); });
+    return () => { current = false; };
+  }, [activeTab, inventoryPage, inventoryFilter, inventoryVersion]);
+
   // Form State for Create / Edit Product
   const [gallery, setGallery] = useState([]);
   const [imageProgress, setImageProgress] = useState('');
@@ -506,18 +584,71 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
     }
   };
 
-  const handleAdjustStock = async (productId, delta) => {
+  const handleAdjustStock = async (productId, delta, currentQuantity, updatedAt) => {
+    if (adjustingStock === productId) return;
+    setAdjustingStock(productId);
     try {
-      const updated = await sellerApi.adjustInventory(productId, { delta });
+      const updated = await sellerApi.adjustInventory(productId, { delta, updatedAt });
       setProducts((prev) =>
         prev.map((p) =>
           (p.id || p._id) === productId ? { ...p, availableQuantity: updated.availableQuantity } : p
         )
       );
+      setInventory((prev) =>
+        prev
+          ? {
+              ...prev,
+              products: prev.products.map((p) =>
+                (p.id || p._id) === productId
+                  ? { ...p, availableQuantity: updated.availableQuantity, lastStockUpdate: updated.lastStockUpdate, updatedAt: updated.updatedAt, stockStatus: updated.availableQuantity <= 0 ? 'Out of Stock' : updated.availableQuantity <= 10 ? 'Low Stock' : 'In Stock' }
+                  : p
+              ),
+            }
+          : prev
+      );
       showToast(`Inventory updated to ${updated.availableQuantity} units`);
       refreshStats();
+      refreshInventory();
     } catch (err) {
       showToast(err.message || 'Stock adjustment failed');
+    } finally {
+      setAdjustingStock(null);
+    }
+  };
+
+  const handleSetStock = async (productId, newQuantity, updatedAt) => {
+    if (adjustingStock === productId) return;
+    if (newQuantity < 0) {
+      showToast('Stock cannot be negative');
+      return;
+    }
+    setAdjustingStock(productId);
+    try {
+      const updated = await sellerApi.adjustInventory(productId, { availableQuantity: newQuantity, updatedAt });
+      setProducts((prev) =>
+        prev.map((p) =>
+          (p.id || p._id) === productId ? { ...p, availableQuantity: updated.availableQuantity } : p
+        )
+      );
+      setInventory((prev) =>
+        prev
+          ? {
+              ...prev,
+              products: prev.products.map((p) =>
+                (p.id || p._id) === productId
+                  ? { ...p, availableQuantity: updated.availableQuantity, lastStockUpdate: updated.lastStockUpdate, updatedAt: updated.updatedAt, stockStatus: updated.availableQuantity <= 0 ? 'Out of Stock' : updated.availableQuantity <= 10 ? 'Low Stock' : 'In Stock' }
+                  : p
+              ),
+            }
+          : prev
+      );
+      showToast(`Stock set to ${updated.availableQuantity} units`);
+      refreshStats();
+      refreshInventory();
+    } catch (err) {
+      showToast(err.message || 'Stock update failed');
+    } finally {
+      setAdjustingStock(null);
     }
   };
 
@@ -934,60 +1065,195 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
         {/* TAB 3: INVENTORY CONTROL                                  */}
         {/* ========================================================= */}
         {activeTab === 'inventory' && (
-          <div className="bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-xs space-y-4">
-            <div>
-              <h3 className="text-base font-black text-stone-900 tracking-tight">
-                Live Inventory Management
-              </h3>
-              <p className="text-xs text-stone-500">
-                Directly adjust crate stock quantities available to customer marketplace
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {products.map((prod) => (
-                <div
-                  key={prod.id || prod._id}
-                  className="p-4 rounded-2xl border border-stone-200/80 bg-stone-50/50 flex flex-col justify-between space-y-3"
+          <div className="bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-xs space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h3 className="text-base font-black text-stone-900 tracking-tight">
+                  Live Inventory Management
+                </h3>
+                <p className="text-xs text-stone-500">
+                  Manage stock quantities, track updates, and sync with customer marketplace
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={inventoryFilter.stockFilter}
+                  onChange={(e) => setInventoryFilter((prev) => ({ ...prev, stockFilter: e.target.value, page: 1 }))}
+                  className="px-3 py-1.5 rounded-full bg-stone-100 border border-stone-200 text-xs font-bold text-stone-700"
                 >
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={prod.image}
-                      alt={prod.name}
-                      className="w-12 h-12 rounded-xl object-cover border border-stone-200"
-                    />
-                    <div>
-                      <p className="text-xs font-bold text-stone-900">{prod.name}</p>
-                      <p className="text-[11px] text-stone-500">
-                        ₹{prod.price}/{prod.unit}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-2 border-t border-stone-200/60">
-                    <span className="text-xs font-bold text-stone-700">
-                      In Stock:{' '}
-                      <strong className="text-emerald-800">{prod.availableQuantity}</strong>
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => handleAdjustStock(prod.id || prod._id, -10)}
-                        disabled={prod.availableQuantity <= 0}
-                        className="px-2.5 py-1 bg-white border border-stone-200 rounded-lg text-xs font-bold text-stone-700 hover:bg-stone-100 disabled:opacity-40 cursor-pointer"
-                      >
-                        -10
-                      </button>
-                      <button
-                        onClick={() => handleAdjustStock(prod.id || prod._id, 20)}
-                        className="px-2.5 py-1 bg-[#16A34A] text-white rounded-lg text-xs font-bold hover:bg-[#15803d] shadow-xs cursor-pointer"
-                      >
-                        +20
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
+                  <option value="">All Stock</option>
+                  <option value="in">In Stock</option>
+                  <option value="low">Low Stock (≤10)</option>
+                  <option value="out">Out of Stock</option>
+                </select>
+                <select
+                  value={inventoryFilter.sort}
+                  onChange={(e) => setInventoryFilter((prev) => ({ ...prev, sort: e.target.value }))}
+                  className="px-3 py-1.5 rounded-full bg-stone-100 border border-stone-200 text-xs font-bold text-stone-700"
+                >
+                  <option value="updated_desc">Recently Updated</option>
+                  <option value="stock_asc">Stock: Low to High</option>
+                  <option value="stock_desc">Stock: High to Low</option>
+                  <option value="name_asc">Name: A-Z</option>
+                </select>
+                <input
+                  type="text"
+                  placeholder="Search products..."
+                  value={inventoryFilter.search}
+                  onChange={(e) => setInventoryFilter((prev) => ({ ...prev, search: e.target.value, page: 1 }))}
+                  className="px-3 py-1.5 rounded-full bg-stone-100 border border-stone-200 text-xs w-48"
+                />
+                <button onClick={refreshInventory} className="text-xs font-bold text-green-800">
+                  Refresh
+                </button>
+              </div>
             </div>
+
+            {!inventory ? (
+              <div className="py-8 text-center text-stone-500">Loading inventory...</div>
+            ) : inventory.error ? (
+              <div className="py-8 text-center text-red-600">
+                Failed to load inventory. <button onClick={refreshInventory} className="underline">Retry</button>
+              </div>
+            ) : inventory.products.length === 0 ? (
+              <div className="py-8 text-center text-stone-500">No products found. Add products to manage inventory.</div>
+            ) : (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm" role="grid">
+                    <thead>
+                      <tr className="border-b border-stone-200 text-left text-xs font-bold text-stone-500 uppercase tracking-wider">
+                        <th className="pb-3 px-2">Product</th>
+                        <th className="pb-3 px-2 text-center">Stock</th>
+                        <th className="pb-3 px-2 text-center">Status</th>
+                        <th className="pb-3 px-2 text-center">Price / Unit</th>
+                        <th className="pb-3 px-2 text-center">Last Updated</th>
+                        <th className="pb-3 px-2 text-center">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-100">
+                      {inventory.products.map((prod) => (
+                        <tr key={prod.id || prod._id} className="hover:bg-stone-50/50">
+                          <td className="py-3 px-2">
+                            <div className="flex items-center gap-3">
+                              <img
+                                src={prod.image}
+                                alt={prod.name}
+                                className="w-10 h-10 rounded-xl object-cover border border-stone-200"
+                              />
+                              <div>
+                                <p className="font-bold text-stone-900">{prod.name}</p>
+                                <p className="text-[11px] text-stone-500">
+                                  {prod.categoryName}{prod.subcategoryName && ` / ${prod.subcategoryName}`}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-3 px-2 text-center">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <span
+                                className={`font-black text-xs ${
+                                  prod.availableQuantity <= 0
+                                    ? 'text-rose-600'
+                                    : prod.availableQuantity <= 10
+                                    ? 'text-amber-600'
+                                    : 'text-emerald-700'
+                                }`}
+                              >
+                                {prod.availableQuantity} {prod.unit}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-2 text-center">
+                            <span
+                              className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                prod.stockStatus === 'In Stock'
+                                  ? 'bg-green-100 text-green-800'
+                                  : prod.stockStatus === 'Low Stock'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-rose-100 text-rose-800'
+                              }`}
+                            >
+                              {prod.stockStatus}
+                            </span>
+                          </td>
+                          <td className="py-3 px-2 text-center font-bold text-stone-900">
+                            ₹{prod.price}/{prod.unit}
+                          </td>
+                          <td className="py-3 px-2 text-center text-[11px] text-stone-500">
+                            {prod.lastStockUpdate
+                              ? new Date(prod.lastStockUpdate).toLocaleString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })
+                              : prod.updatedAt
+                              ? new Date(prod.updatedAt).toLocaleString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })
+                              : 'Never'}
+                          </td>
+                          <td className="py-3 px-2 text-center">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <button
+                                onClick={() => handleAdjustStock(prod.id || prod._id, -10, prod.availableQuantity, prod.updatedAt)}
+                                disabled={prod.availableQuantity <= 0 || adjustingStock === prod.id}
+                                className="px-2 py-1 bg-white border border-stone-200 rounded-lg text-xs font-bold text-stone-700 hover:bg-stone-100 disabled:opacity-40 cursor-pointer"
+                                title="Decrease by 10"
+                              >
+                                -10
+                              </button>
+                              <button
+                                onClick={() => handleAdjustStock(prod.id || prod._id, 20, prod.availableQuantity, prod.updatedAt)}
+                                disabled={adjustingStock === prod.id}
+                                className="px-2 py-1 bg-[#16A34A] text-white rounded-lg text-xs font-bold hover:bg-[#15803d] shadow-xs cursor-pointer"
+                                title="Increase by 20"
+                              >
+                                +20
+                              </button>
+                              <SetStockInput
+                                productId={prod.id || prod._id}
+                                currentQuantity={prod.availableQuantity}
+                                updatedAt={prod.updatedAt}
+                                onSetStock={handleSetStock}
+                                disabled={adjustingStock === prod.id}
+                              />
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {inventory.totalPages > 1 && (
+                  <div className="flex items-center justify-between pt-2 border-t border-stone-200">
+                    <p className="text-xs text-stone-500">
+                      Page {inventory.page} of {inventory.totalPages} — {inventory.total} products
+                    </p>
+                    <div className="flex gap-2">
+                      <button
+                        disabled={inventory.page === 1}
+                        onClick={() => setInventoryPage(inventory.page - 1)}
+                        className="px-3 py-1.5 rounded-lg border border-stone-200 text-xs font-bold text-stone-700 hover:bg-stone-50 disabled:opacity-40"
+                      >
+                        Previous
+                      </button>
+                      <button
+                        disabled={inventory.page >= inventory.totalPages}
+                        onClick={() => setInventoryPage(inventory.page + 1)}
+                        className="px-3 py-1.5 rounded-lg border border-stone-200 text-xs font-bold text-stone-700 hover:bg-stone-50 disabled:opacity-40"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         )}
 

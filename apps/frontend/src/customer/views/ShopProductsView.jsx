@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Search,
   Star,
@@ -9,11 +9,13 @@ import {
   Check,
   X,
   Clock,
+  RefreshCw,
 } from 'lucide-react';
 import { marketplaceApi } from '../../services/marketplaceApi';
 import { FALLBACK_PRODUCE_IMAGE, getImageSrcSet, getOptimizedImageUrl } from '../../utils/imageOptimizer';
 import { clearLocalRecentlyViewed, getLocalRecentlyViewed, recordRecentlyViewed } from '../../utils/recentlyViewed';
 import { customerApi } from '../../services/customerApi';
+import { useStockPolling } from '../../hooks/useStockPolling';
 
 export default function ShopProductsView({
   onAddToCart,
@@ -138,6 +140,47 @@ export default function ShopProductsView({
 
     loadShopData();
   }, [selectedCategory, debouncedSearch, sortBy, organicOnly, minRating, minPrice, maxPrice, availability, page, pageSize]);
+
+  // Lightweight stock polling for real-time inventory sync
+  const fetchParams = {
+    category: selectedCategory,
+    search: debouncedSearch,
+    sort: sortBy,
+    organic: organicOnly,
+    minRating,
+    minPrice,
+    maxPrice,
+    availability,
+    page,
+    limit: pageSize,
+  };
+
+  const shouldPoll = useCallback(() => {
+    // Only poll when not loading, on first page, and products exist
+    return !loading && page === 1 && products.length > 0;
+  }, [loading, page, products.length]);
+
+  const { refreshNow: refreshStock } = useStockPolling({
+    fetchProducts: marketplaceApi.getProducts,
+    fetchParams,
+    onProductsUpdate: (updatedProducts) => {
+      // Merge updated stock data while preserving local UI state
+      setProducts((prevProducts) =>
+        prevProducts.map((prev) => {
+          const updated = updatedProducts.find(
+            (p) => (p.id || p._id) === (prev.id || prev._id)
+          );
+          if (updated && updated.inStock !== prev.inStock) {
+            return { ...prev, inStock: updated.inStock, availableQuantity: updated.availableQuantity };
+          }
+          return prev;
+        })
+      );
+    },
+    intervalMs: 30000, // 30 seconds
+    enabled: true,
+    shouldPoll,
+  });
 
   const handleAdd = (product) => {
     onAddToCart(product);
@@ -314,6 +357,15 @@ export default function ShopProductsView({
               <option value={24}>24 / page</option>
               <option value={36}>36 / page</option>
             </select>
+            <button
+              type="button"
+              onClick={refreshStock}
+              disabled={loading}
+              title="Refresh stock levels"
+              className={`p-2 rounded-xl bg-white border border-stone-200 text-stone-600 hover:text-emerald-700 hover:bg-emerald-50 transition cursor-pointer ${loading ? 'animate-spin' : ''}`}
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
           </div>
         </div>
 

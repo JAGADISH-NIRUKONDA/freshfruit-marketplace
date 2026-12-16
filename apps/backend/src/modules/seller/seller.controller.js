@@ -149,3 +149,15 @@ export const adjustStock = async (req, res, next) => {
   }
 };
 
+export const getInventory = async (req, res, next) => {
+  try {
+    const data = await sellerService.getSellerInventory(req.user._id, req.query);
+    return successResponse(res, {
+      message: 'Seller inventory retrieved successfully',
+      data,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+

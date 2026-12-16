@@ -399,6 +399,98 @@ export const getSellerProducts = async (sellerUserId, query = {}) => {
 };
 
 /**
+ * 9b. Get Seller Inventory List (for inventory management dashboard)
+ * Returns all products with stock details, availability status, and last update timestamp
+ */
+export const getSellerInventory = async (sellerUserId, query = {}) => {
+  const { category, search, status, sort = 'newest', page = 1, limit = 20, stockFilter } = query;
+
+  const filter = {
+    sellerId: new mongoose.Types.ObjectId(sellerUserId),
+    status: { $ne: 'archived' },
+  };
+
+  if (status && status !== 'all') {
+    filter.status = status;
+  }
+
+  if (stockFilter === 'low') {
+    filter.availableQuantity = { $gt: 0, $lte: 10 };
+  } else if (stockFilter === 'out') {
+    filter.availableQuantity = { $lte: 0 };
+  } else if (stockFilter === 'in') {
+    filter.availableQuantity = { $gt: 10 };
+  }
+
+  if (category && category !== 'all') {
+    const cat = await Category.findOne({
+      $or: [
+        { slug: category },
+        { _id: category.match(/^[0-9a-fA-F]{24}$/) ? category : null },
+      ],
+    });
+    if (!cat) throw new AppError('Unknown category', 400);
+    filter[cat.parentId ? 'subcategoryId' : 'categoryId'] = cat._id;
+  }
+
+  if (search && search.trim()) {
+    filter.$or = [
+      { name: { $regex: search.trim(), $options: 'i' } },
+      { description: { $regex: search.trim(), $options: 'i' } },
+    ];
+  }
+
+  let sortOption = { createdAt: -1 };
+  if (sort === 'stock_asc') sortOption = { availableQuantity: 1 };
+  if (sort === 'stock_desc') sortOption = { availableQuantity: -1 };
+  if (sort === 'updated_desc') sortOption = { updatedAt: -1 };
+  if (sort === 'name_asc') sortOption = { name: 1 };
+
+  const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
+  const parsedPage = Math.max(parseInt(page, 10) || 1, 1);
+  const skip = (parsedPage - 1) * parsedLimit;
+
+  const [products, total] = await Promise.all([
+    Product.find(filter)
+      .populate('categoryId', 'name slug')
+      .populate('subcategoryId', 'name slug')
+      .select('name price unit availableQuantity status lastStockUpdate updatedAt categoryId subcategoryId images grade isOrganic')
+      .sort(sortOption)
+      .skip(skip)
+      .limit(parsedLimit)
+      .lean(),
+    Product.countDocuments(filter),
+  ]);
+
+  const formatted = products.map((p) => ({
+    id: p._id,
+    _id: p._id,
+    name: p.name,
+    price: p.price,
+    unit: p.unit || 'kg',
+    category: p.categoryId?.slug || 'fruits',
+    categoryName: p.categoryId?.name || 'Produce',
+    subcategoryName: p.subcategoryId?.name || '',
+    availableQuantity: p.availableQuantity,
+    status: p.status,
+    grade: p.grade || 'A',
+    isOrganic: p.isOrganic ?? true,
+    image: p.images?.[0]?.url || 'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?w=800&q=80',
+    lastStockUpdate: p.lastStockUpdate,
+    updatedAt: p.updatedAt,
+    stockStatus:
+      p.availableQuantity <= 0 ? 'Out of Stock' : p.availableQuantity <= 10 ? 'Low Stock' : 'In Stock',
+  }));
+
+  return {
+    products: formatted,
+    total,
+    page: parsedPage,
+    totalPages: Math.ceil(total / parsedLimit) || 1,
+  };
+};
+
+/**
  * 5. Create Seller Product (Strict Ownership Attached)
  */
 const amount = z.number().finite().nonnegative('Nutritional values cannot be negative');
@@ -705,34 +797,56 @@ export const setProductArchive = async (sellerUserId, productId, restore) => {
 
 /**
  * 9. Quick Inventory / Stock Adjustment (Strict Ownership Guard)
+ * Uses atomic findOneAndUpdate with optimistic locking to prevent concurrent stock inconsistencies.
  */
-export const adjustSellerInventory = async (sellerUserId, productId, { availableQuantity, delta }) => {
-  const product = await Product.findById(productId);
-  if (!product) {
-    throw new AppError(API_MESSAGES.PRODUCT_NOT_FOUND, 404);
-  }
+export const adjustSellerInventory = async (sellerUserId, productId, { availableQuantity, delta, updatedAt }) => {
+  const sellerObjId = new mongoose.Types.ObjectId(sellerUserId);
+  const productObjId = new mongoose.Types.ObjectId(productId);
 
-  if (product.sellerId.toString() !== sellerUserId.toString()) {
-    throw new AppError('Access forbidden: You cannot adjust another seller’s inventory', 403);
-  }
-
-  let quantity;
+  let update;
   if (typeof availableQuantity === 'number') {
-    quantity = Math.max(0, availableQuantity);
+    if (availableQuantity < 0) throw new AppError('Stock cannot be negative', 400);
+    update = { $set: { availableQuantity, lastStockUpdate: new Date() } };
   } else if (typeof delta === 'number') {
-    quantity = Math.max(0, product.availableQuantity + delta);
+    update = {
+      $inc: { availableQuantity: delta },
+      $set: { lastStockUpdate: new Date() },
+    };
   } else {
     throw new AppError('Provide availableQuantity or delta to adjust stock', 400);
   }
 
-  await saveProductChanges(product, { availableQuantity: quantity });
+  const filter = { _id: productObjId, sellerId: sellerObjId };
+  if (updatedAt) {
+    filter.updatedAt = new Date(updatedAt);
+  }
+
+  const product = await Product.findOneAndUpdate(
+    filter,
+    update,
+    { new: true, runValidators: true, select: 'name availableQuantity status lastStockUpdate updatedAt' }
+  );
+
+  if (!product) {
+    throw new AppError('Product not found or modified concurrently. Refresh and retry.', 404);
+  }
+
+  if (product.availableQuantity < 0) {
+    await Product.updateOne(
+      { _id: productObjId, sellerId: sellerObjId },
+      { $set: { availableQuantity: 0, lastStockUpdate: new Date() } }
+    );
+    throw new AppError('Insufficient stock. Cannot reduce below zero.', 400);
+  }
 
   return {
     id: product._id,
     _id: product._id,
     name: product.name,
-    availableQuantity: quantity,
+    availableQuantity: product.availableQuantity,
     status: product.status,
+    lastStockUpdate: product.lastStockUpdate,
+    updatedAt: product.updatedAt,
   };
 };
 

@@ -36,6 +36,7 @@ router.patch('/products/:id/restore', authorize('seller'), sellerController.rest
 
 // 4. Quick Inventory & Stock Adjustment
 router.patch('/inventory/:id/adjust', sellerController.adjustStock);
+router.get('/inventory', authorize('seller'), sellerController.getInventory);
 
 export default router;
 
