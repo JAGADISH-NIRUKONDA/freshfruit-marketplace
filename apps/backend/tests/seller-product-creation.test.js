@@ -54,7 +54,8 @@ test('product creation validates the request and requires seller approval before
     if (userId)
       headers.Authorization =
         'Bearer ' + jwt.sign({ id: userId }, process.env.JWT_SECRET || 'fallback-secret-for-dev');
-    return fetch('http://127.0.0.1:' + server.address().port + '/products' + path, {
+    const resource = method === 'PATCH' ? '/inventory' : '/products';
+    return fetch('http://127.0.0.1:' + server.address().port + resource + path, {
       method,
       headers,
       body: JSON.stringify(body),
@@ -108,4 +109,65 @@ test('product creation validates the request and requires seller approval before
   assert.equal((await request(seller, { status: 'active' }, 'PUT', '/' + saved.id)).status, 403);
   const list = await (await request(seller, undefined, 'GET')).json();
   assert.equal(list.data.products[0].status, 'pending_approval');
+
+  await t.test(
+    'only the owner can edit and read history, with no stale or invalid writes',
+    async () => {
+      const path = '/' + saved.id;
+      const edit = (body) => request(seller, body, 'PUT', path);
+      assert.equal((await request(other, undefined, 'GET', path)).status, 403);
+      assert.equal((await request(other, { price: 1 }, 'PUT', path)).status, 403);
+      assert.equal((await request(null, { price: 1 }, 'PUT', path)).status, 401);
+      for (const invalid of [
+        { price: 0 },
+        { availableQuantity: -1 },
+        { name: ' ' },
+        { description: '' },
+        { harvestDate: '2026-12-16' },
+        { expiryDate: '2026-02-30' },
+        { categoryId: id() },
+        { sellerId: other },
+        { updateHistory: [] },
+      ]) {
+        assert.equal((await edit(invalid)).status, 400);
+      }
+      const next = await Category.create({ name: 'Local', slug: 'local' });
+      const changes = {
+        name: 'Local pears',
+        description: 'Ripe pears',
+        price: 50,
+        availableQuantity: 8,
+        categoryId: next.id,
+        harvestDate: '2026-12-02',
+        expiryDate: '2026-12-20',
+      };
+      const response = await edit({ ...changes, updatedAt: saved.updatedAt });
+      assert.equal(response.status, 200);
+      const updated = (await response.json()).data.product;
+      assert.equal(updated.status, 'pending_approval');
+      assert.equal(updated.categoryId, next.id);
+      assert.equal(updated.updateHistory.length, 1);
+      const [entry] = updated.updateHistory;
+      assert.ok(Date.parse(entry.timestamp));
+      for (const [field, value] of Object.entries(changes)) {
+        const change = entry.changes.find((item) => item.field === field);
+        assert.equal(change.previousValue, field === 'name' ? 'Pears' : product[field]);
+        assert.equal(change.newValue, value);
+      }
+      assert.equal((await edit({ price: 60, updatedAt: saved.updatedAt })).status, 409);
+      assert.equal((await edit(changes)).status, 200);
+      const details = await (await request(seller, undefined, 'GET', path)).json();
+      assert.deepEqual(details.data.product.updateHistory, updated.updateHistory);
+      assert.equal((await Product.findById(saved.id).lean()).updateHistory, undefined);
+      const stock = await request(seller, { delta: -10 }, 'PATCH', path + '/adjust');
+      assert.equal(stock.status, 200);
+      const afterStock = (await (await request(seller, undefined, 'GET', path)).json()).data
+        .product;
+      assert.equal(afterStock.availableQuantity, 0);
+      assert.equal(afterStock.status, 'pending_approval');
+      assert.deepEqual(afterStock.updateHistory[1].changes, [
+        { field: 'availableQuantity', previousValue: 8, newValue: 0 },
+      ]);
+    }
+  );
 });

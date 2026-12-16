@@ -366,7 +366,7 @@ export const getSellerProducts = async (sellerUserId, query = {}) => {
 /**
  * 5. Create Seller Product (Strict Ownership Attached)
  */
-const productCreation = z
+const productFields = z
   .object({
     name: z.string().trim().min(1, 'Enter a product name'),
     categoryId: z.string().regex(/^[a-f0-9]{24}$/i, 'Choose a valid category'),
@@ -386,8 +386,8 @@ const productCreation = z
       .optional(),
     isOrganic: z.boolean().optional(),
     discountPrice: z.number().finite().positive().optional(),
-  })
-  .refine((data) => data.expiryDate > data.harvestDate, {
+  });
+const productCreation = productFields.refine((data) => data.expiryDate > data.harvestDate, {
     path: ['expiryDate'],
     message: 'Expiry must be after harvest',
   });
@@ -442,6 +442,7 @@ export const createSellerProduct = async (sellerUserId, body) => {
  */
 export const getSellerProductById = async (sellerUserId, productId) => {
   const product = await Product.findById(productId)
+    .select('+updateHistory')
     .populate('categoryId', 'name slug image')
     .lean();
 
@@ -472,77 +473,84 @@ export const getSellerProductById = async (sellerUserId, productId) => {
     status: product.status,
     images: product.images,
     image: product.images?.[0]?.url,
+    updateHistory: product.updateHistory ?? [],
+    updatedAt: product.updatedAt,
   };
 };
 
 /**
  * 7. Update Seller Product (Strict Ownership Guard)
  */
-export const updateSellerProduct = async (sellerUserId, productId, data) => {
+const productUpdate = productFields.partial().extend({
+  status: z.string().optional(),
+  updatedAt: z.string().datetime().optional(),
+}).strict();
+
+const dateOnly = value => value?.toISOString().slice(0, 10);
+
+async function saveProductChanges(product, values) {
+  const changes = [];
+  const updates = {};
+  for (const [field, newValue] of Object.entries(values)) {
+    let previousValue = product[field];
+    if (field === 'categoryId') previousValue = String(product.categoryId);
+    if (field === 'harvestDate' || field === 'expiryDate') previousValue = dateOnly(product[field]);
+    if (field === 'image') previousValue = product.images[0]?.url || '';
+    if (previousValue === newValue) continue;
+    changes.push({ field, previousValue: previousValue ?? null, newValue });
+    if (field === 'image') {
+      updates.images = newValue
+        ? [{ url: newValue, isPrimary: true }, ...product.images.slice(1)]
+        : product.images.slice(1);
+    } else {
+      updates[field] = newValue;
+    }
+  }
+  if (!changes.length) return;
+  const result = await Product.updateOne(
+    { _id: product._id, sellerId: product.sellerId, updatedAt: product.updatedAt },
+    { $set: updates, $push: { updateHistory: { changes, timestamp: new Date() } } },
+    { runValidators: true }
+  );
+  if (!result.matchedCount) throw new AppError('Product changed. Reopen it and retry.', 409);
+}
+
+export const updateSellerProduct = async (sellerUserId, productId, body) => {
   const product = await Product.findById(productId);
-  if (!product) {
-    throw new AppError(API_MESSAGES.PRODUCT_NOT_FOUND, 404);
+  if (!product) throw new AppError(API_MESSAGES.PRODUCT_NOT_FOUND, 404);
+  if (!product.sellerId.equals(sellerUserId)) {
+    throw new AppError('You cannot edit another seller’s product', 403);
   }
 
-  if (product.sellerId.toString() !== sellerUserId.toString()) {
-    throw new AppError('Access forbidden: You cannot update another seller’s product', 403);
+  const parsed = productUpdate.safeParse(body);
+  if (!parsed.success) {
+    const { path, message } = parsed.error.issues[0];
+    throw new AppError([path.join('.'), message].filter(Boolean).join(': '), 400);
   }
-
-  if (data.name !== undefined) product.name = data.name.trim();
-  if (data.description !== undefined) product.description = data.description.trim();
-  if (data.price !== undefined) product.price = Math.max(0, Number(data.price));
-  if (data.discountPrice !== undefined) product.discountPrice = Math.max(0, Number(data.discountPrice));
-  if (data.unit !== undefined) product.unit = data.unit.trim();
-  if (data.availableQuantity !== undefined) {
-    product.availableQuantity = Math.max(0, Number(data.availableQuantity));
+  const { updatedAt, ...data } = parsed.data;
+  if (!Object.keys(data).length) throw new AppError('No product fields supplied', 400);
+  if (updatedAt && product.updatedAt?.toISOString() !== updatedAt) {
+    throw new AppError('Product changed. Reopen it and retry.', 409);
   }
-  if (data.grade !== undefined) product.grade = data.grade;
-  if (data.isOrganic !== undefined) product.isOrganic = Boolean(data.isOrganic);
   if (data.status !== undefined && data.status !== product.status) {
     if (!['active', 'inactive'].includes(product.status) || !['active', 'inactive'].includes(data.status)) {
       throw new AppError('Only an administrator can change product approval', 403);
     }
-    product.status = data.status;
   }
-  if (product.status === 'active') await requirePublishing(sellerUserId);
-
-  if (data.categoryId) {
-    const cat = await Category.findById(data.categoryId);
-    if (!cat) throw new AppError('Invalid category ID', 404);
-    product.categoryId = cat._id;
+  if ((data.status ?? product.status) === 'active') await requirePublishing(sellerUserId);
+  if (data.categoryId && !(await Category.exists({ _id: data.categoryId, isActive: { $ne: false } }))) {
+    throw new AppError('Choose an available category', 400);
   }
-
-  if (Array.isArray(data.images) && data.images.length > 0) {
-    product.images = data.images.map((img, idx) => ({
-      url: typeof img === 'string' ? img : img.url,
-      isPrimary: idx === 0,
-    }));
-  } else if (data.image) {
-    product.images = [{ url: data.image, isPrimary: true }];
+  if (data.harvestDate || data.expiryDate) {
+    const harvest = data.harvestDate ?? dateOnly(product.harvestDate);
+    const expiry = data.expiryDate ?? dateOnly(product.expiryDate);
+    if (!harvest || !expiry || expiry <= harvest) throw new AppError('Expiry must be after harvest', 400);
   }
-
-  await product.save();
-
-  const populated = await Product.findById(product._id)
-    .populate('categoryId', 'name slug image')
-    .lean();
-
-  return {
-    id: populated._id,
-    _id: populated._id,
-    name: populated.name,
-    description: populated.description,
-    price: populated.price,
-    discountPrice: populated.discountPrice,
-    unit: populated.unit,
-    category: populated.categoryId?.slug,
-    categoryName: populated.categoryId?.name,
-    availableQuantity: populated.availableQuantity,
-    grade: populated.grade,
-    isOrganic: populated.isOrganic,
-    status: populated.status,
-    images: populated.images,
-  };
+  if (data.price !== undefined && data.discountPrice === undefined && product.discountPrice === product.price) {
+    data.discountPrice = data.price;
+  }
+  await saveProductChanges(product, data);
+  return getSellerProductById(sellerUserId, productId);
 };
 
 /**
@@ -579,21 +587,22 @@ export const adjustSellerInventory = async (sellerUserId, productId, { available
     throw new AppError('Access forbidden: You cannot adjust another seller’s inventory', 403);
   }
 
+  let quantity;
   if (typeof availableQuantity === 'number') {
-    product.availableQuantity = Math.max(0, availableQuantity);
+    quantity = Math.max(0, availableQuantity);
   } else if (typeof delta === 'number') {
-    product.availableQuantity = Math.max(0, product.availableQuantity + delta);
+    quantity = Math.max(0, product.availableQuantity + delta);
   } else {
     throw new AppError('Provide availableQuantity or delta to adjust stock', 400);
   }
 
-  await product.save();
+  await saveProductChanges(product, { availableQuantity: quantity });
 
   return {
     id: product._id,
     _id: product._id,
     name: product.name,
-    availableQuantity: product.availableQuantity,
+    availableQuantity: quantity,
     status: product.status,
   };
 };
