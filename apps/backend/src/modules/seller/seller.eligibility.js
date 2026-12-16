@@ -1,4 +1,5 @@
 import { FarmerProfile } from '../admin/models/farmerprofile.model.js';
+import { User } from '../auth/user.model.js';
 import { SellerDocument } from './seller.documents.js';
 import { AppError } from '../../utils/response.js';
 
@@ -55,12 +56,27 @@ async function accounts(ids) {
       .select('sellerId kind status')
       .lean(),
   ]);
-  return ids.map((id) =>
-    evaluateAccount(
-      profiles.find((profile) => String(profile.userId) === String(id)),
-      documents.filter((doc) => String(doc.sellerId) === String(id))
-    )
-  );
+  const byUser = new Map(profiles.map(profile => [String(profile.userId), profile]));
+  const bySeller = new Map();
+  for (const doc of documents) {
+    const key = String(doc.sellerId);
+    if (!bySeller.has(key)) bySeller.set(key, []);
+    bySeller.get(key).push(doc);
+  }
+  return ids.map(id => evaluateAccount(byUser.get(String(id)), bySeller.get(String(id)) || []));
+}
+
+// Public queries must apply eligibility before sorting, pagination and counts.
+export async function marketplaceFilter(sellerId) {
+  const users = { role: 'seller', isActive: true };
+  if (sellerId !== undefined) users._id = sellerId;
+  const ids = await User.distinct('_id', users);
+  const results = await accounts(ids);
+  return {
+    status: 'active',
+    archivedAt: null,
+    sellerId: { $in: ids.filter((id, index) => results[index].eligible) },
+  };
 }
 
 export async function getAccount(id) {

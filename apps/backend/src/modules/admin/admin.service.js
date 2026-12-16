@@ -363,16 +363,32 @@ export const getProducts = async ({ category, sellerId, status, grade, search, p
 };
 
 export const updateProductStatus = async (productId, status, rejectionReason = '', adminUser) => {
+  if (adminUser?.role !== 'admin') throw new AppError('Administrator access required', 403);
+  if (status === 'APPROVED') status = 'active';
+  if (status === 'REJECTED') status = 'rejected';
   const product = await Product.findById(productId);
   if (!product) throw new AppError('Product not found', 404);
 
   if (product.status === 'archived' || status === 'archived') {
     throw new AppError('Use the seller archive or restore action', 409);
   }
-  product.$where = { status: product.status };
+  const transitions = {
+    pending_approval: ['active', 'rejected'],
+    active: ['inactive', 'suspended'],
+    inactive: ['active', 'suspended'],
+    suspended: ['active'],
+  };
+  if (!transitions[product.status]?.includes(status)) {
+    throw new AppError('Invalid product status transition', 409);
+  }
+  if (status === 'rejected' && (typeof rejectionReason !== 'string' || !rejectionReason.trim())) {
+    throw new AppError('Provide a rejection reason', 400);
+  }
+  if (status === 'active') await requirePublishing(product.sellerId);
+  product.$where = { status: product.status, updatedAt: product.updatedAt };
+  if (product.status === 'pending_approval') product.reviewedAt = new Date();
   product.status = status;
-  if (product.status === 'active') await requirePublishing(product.sellerId);
-  if (rejectionReason) product.rejectionReason = rejectionReason;
+  product.rejectionReason = status === 'rejected' ? rejectionReason.trim() : '';
   await product.save();
 
   await logAudit({

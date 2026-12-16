@@ -92,6 +92,24 @@ export const getProductById = async (req, res, next) => {
   }
 };
 
+export const getProductApproval = async (req, res, next) => {
+  try {
+    const data = await sellerService.getProductApproval(req.user._id, req.params.id);
+    return successResponse(res, { data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const resubmitProduct = async (req, res, next) => {
+  try {
+    const product = await sellerService.resubmitProduct(req.user._id, req.params.id);
+    return successResponse(res, { message: 'Product resubmitted for approval', data: { product } });
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const updateProduct = async (req, res, next) => {
   try {
     const data = await sellerService.updateSellerProduct(req.user._id, req.params.id, req.body);

@@ -7,6 +7,8 @@ import sellerRoutes from '../src/modules/seller/seller.routes.js';
 import marketplace from '../src/modules/marketplace/marketplace.routes.js';
 import { User } from '../src/modules/auth/user.model.js';
 import { Product } from '../src/modules/admin/models/product.model.js';
+import { FarmerProfile } from '../src/modules/admin/models/farmerprofile.model.js';
+import { SellerDocument } from '../src/modules/seller/seller.documents.js';
 import { errorHandler } from '../src/middleware/error.middleware.js';
 
 const png = Buffer.from(
@@ -30,6 +32,14 @@ test('seller gallery validates uploads, ownership, replacement and public previe
     other = id();
   await User.collection.insertMany(
     [seller, other].map((_id) => ({ _id, role: 'seller', isActive: true }))
+  );
+  await FarmerProfile.collection.insertOne({
+    userId: seller, verificationStatus: 'approved', onboarding: { submittedAt: new Date() },
+  });
+  await SellerDocument.collection.insertMany(
+    ['business-registration', 'identity-proof'].map(kind => ({
+      sellerId: seller, kind, status: 'VERIFIED', revision: id(),
+    }))
   );
   const product = await Product.create({
     name: 'Pears',

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { requireOrderEligibility } from '../seller/seller.eligibility.js';
+import { marketplaceFilter, requireOrderEligibility } from '../seller/seller.eligibility.js';
 import bcrypt from 'bcryptjs';
 import { User } from '../auth/user.model.js';
 import {
@@ -162,8 +162,8 @@ export const customerService = {
     }
 
     // Recommended for You (matching screenshot: Fresh Apples, Bananas, Oranges, Green Grapes)
-    const dbProducts = await Product.find({ status: 'active' }).limit(8).lean();
-    let recommendedProducts = dbProducts.map(p => ({
+    const dbProducts = await Product.find(await marketplaceFilter()).limit(8).lean();
+    const recommendedProducts = dbProducts.map(p => ({
       _id: p._id,
       name: p.title || p.name,
       category: p.category,
@@ -176,63 +176,6 @@ export const customerService = {
       image: p.images?.[0]?.url || 'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?w=400&auto=format&fit=crop&q=80',
       stock: p.stockQuantity || p.stock || 50,
     }));
-
-    if (recommendedProducts.length < 4) {
-      recommendedProducts = [
-        {
-          _id: 'rec-p1',
-          name: 'Fresh Apples',
-          category: 'Fruits',
-          unit: 'kg',
-          price: 120,
-          originalPrice: 150,
-          discount: '20% OFF',
-          rating: 4.8,
-          reviewsCount: 245,
-          image: 'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?w=400&auto=format&fit=crop&q=80',
-          stock: 45,
-        },
-        {
-          _id: 'rec-p2',
-          name: 'Bananas',
-          category: 'Fruits',
-          unit: 'doz',
-          price: 48,
-          originalPrice: 60,
-          discount: '20% OFF',
-          rating: 4.7,
-          reviewsCount: 189,
-          image: 'https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?w=400&auto=format&fit=crop&q=80',
-          stock: 60,
-        },
-        {
-          _id: 'rec-p3',
-          name: 'Oranges',
-          category: 'Fruits',
-          unit: 'kg',
-          price: 90,
-          originalPrice: 110,
-          discount: '18% OFF',
-          rating: 4.9,
-          reviewsCount: 312,
-          image: 'https://images.unsplash.com/photo-1582979512210-99b6a53386f9?w=400&auto=format&fit=crop&q=80',
-          stock: 35,
-        },
-        {
-          _id: 'rec-p4',
-          name: 'Green Grapes',
-          category: 'Fruits',
-          unit: 'kg',
-          price: 160,
-          originalPrice: 200,
-          discount: '20% OFF',
-          rating: 4.7,
-          reviewsCount: 165,
-          image: 'https://images.unsplash.com/photo-1537640538966-79f369143f8f?w=400&auto=format&fit=crop&q=80',
-          stock: 25,
-        },
-      ];
-    }
 
     return {
       customer: {

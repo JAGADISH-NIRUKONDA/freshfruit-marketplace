@@ -106,9 +106,10 @@ export const sellerApi = {
   },
 
   // 3. Products Management
-  async getProducts({ category = 'all', search = '', status = 'all', sort = 'newest', page = 1 } = {}) {
+  async getProducts({ category = 'all', search = '', status = 'all', approvalStatus, sort = 'newest', page = 1 } = {}) {
     const params = new URLSearchParams();
     params.set('page', page);
+    if (approvalStatus) params.set('approvalStatus', approvalStatus);
     if (category && category !== 'all') params.append('category', category);
     if (search) params.append('search', search);
     if (status && status !== 'all') params.append('status', status);
@@ -120,6 +121,16 @@ export const sellerApi = {
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to fetch products');
     return json.data || { products: [], total: 0 };
+  },
+
+  async resubmitProduct(id) {
+    const res = await fetch(`${API_BASE}/seller/products/${id}/resubmit`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Could not resubmit product');
+    return json.data.product;
   },
 
   async getProductById(id) {

@@ -1,3 +1,4 @@
+import { marketplaceFilter } from '../seller/seller.eligibility.js';
 import { Router } from 'express';
 import { readProductImage } from '../seller/seller.images.js';
 import { Product } from '../admin/models/product.model.js';
@@ -66,7 +67,7 @@ router.get('/products', async (req, res, next) => {
         },
       });
     }
-    Object.assign(filter, catResolved.filter);
+    Object.assign(filter, catResolved.filter, await marketplaceFilter());
 
     const [products, total] = await Promise.all([
       Product.find(filter)
@@ -145,7 +146,7 @@ router.get('/products/suggestions', async (req, res, next) => {
     }
     const regex = new RegExp(escapeRegex(q.trim()), 'i');
     const items = await Product.find({
-      status: 'active',
+      ...await marketplaceFilter(),
       $or: [{ name: regex }, { description: regex }, { tags: { $in: [regex] } }],
     })
       .select('name price unit images categoryId subcategoryId')
@@ -181,7 +182,7 @@ router.get('/products/suggestions', async (req, res, next) => {
 router.get('/products/recommendations', async (req, res, next) => {
   try {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 6, 1), 20);
-    const items = await Product.find({ status: 'active', availableQuantity: { $gt: 0 } })
+    const items = await Product.find({ ...await marketplaceFilter(), availableQuantity: { $gt: 0 } })
       .populate('categoryId', 'name slug')
       .populate('subcategoryId', 'name slug')
       .sort({ rating: -1, totalSold: -1 })
@@ -227,14 +228,15 @@ router.get('/products/:id/related', async (req, res, next) => {
     if (!id.match(/^[0-9a-fA-F]{24}$/)) {
       return errorResponse(res, { statusCode: 400, message: 'Invalid product ID format' });
     }
-    const target = await Product.findById(id).lean();
+    const visible = await marketplaceFilter();
+    const target = await Product.findOne({ _id: id, ...visible }).lean();
     if (!target) {
       return errorResponse(res, { statusCode: 404, message: 'Product not found' });
     }
 
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 4, 1), 12);
     const candidates = await Product.find({
-      status: 'active',
+      ...visible,
       _id: { $ne: target._id },
       availableQuantity: { $gt: 0 },
     })
@@ -284,7 +286,7 @@ router.get('/products/:id', async (req, res, next) => {
       return errorResponse(res, { statusCode: 400, message: 'Invalid product ID format' });
     }
 
-    const prod = await Product.findOne({ _id: id, status: 'active' })
+    const prod = await Product.findOne({ _id: id, ...await marketplaceFilter() })
       .populate('categoryId', 'name slug description image')
       .populate('subcategoryId', 'name slug')
       .populate('sellerId', 'name email phone avatar')
@@ -375,7 +377,7 @@ router.get('/categories', async (req, res, next) => {
 
     // Calculate product counts per category
     const counts = await Product.aggregate([
-      { $match: { status: 'active' } },
+      { $match: await marketplaceFilter() },
       { $group: { _id: '$categoryId', count: { $sum: 1 } } },
     ]);
     const countMap = {};
@@ -426,7 +428,7 @@ router.get('/categories/:slug/products', async (req, res, next) => {
 
     const { limit = 20, page = 1, sort = 'rating' } = req.query;
     const pagination = resolveSortAndPagination({ sort, page, limit });
-    const filter = { status: 'active', ...catResolved.filter };
+    const filter = { ...await marketplaceFilter(), ...catResolved.filter };
 
     const [products, total] = await Promise.all([
       Product.find(filter)
@@ -521,9 +523,10 @@ router.get('/farmers/:id', async (req, res, next) => {
 
     // Get active products count and category breakdown for this farmer
     const sellerUserId = farmer.userId?._id || farmer.userId;
+    const visible = await marketplaceFilter(sellerUserId || null);
     const [productCount, categoriesOffered] = await Promise.all([
-      Product.countDocuments({ sellerId: sellerUserId, status: 'active' }),
-      Product.find({ sellerId: sellerUserId, status: 'active' })
+      Product.countDocuments(visible),
+      Product.find(visible)
         .distinct('categoryId'),
     ]);
 
@@ -598,10 +601,7 @@ router.get('/farmers/:id/storefront', async (req, res, next) => {
     }
 
     const sellerUserId = farmer.userId?._id || farmer.userId;
-    const productFilter = {
-      sellerId: sellerUserId,
-      status: 'active',
-    };
+    const productFilter = await marketplaceFilter(sellerUserId || null);
 
     if (category && category !== 'all') {
       const catDoc = await Category.findOne({

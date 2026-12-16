@@ -4,6 +4,7 @@ import express from 'express';
 import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
 import routes from '../src/modules/seller/seller.routes.js';
+import adminRoutes from '../src/modules/admin/admin.routes.js';
 import marketplace from '../src/modules/marketplace/marketplace.routes.js';
 import { User } from '../src/modules/auth/user.model.js';
 import { Category } from '../src/modules/admin/models/category.model.js';
@@ -29,7 +30,7 @@ test('product creation validates the request and requires seller approval before
   await User.collection.insertMany([
     { _id: seller, role: 'seller', isActive: true },
     { _id: other, role: 'seller', isActive: true },
-    { _id: admin, role: 'admin', isActive: true },
+    { _id: admin, role: 'admin', email: 'reviewer@example.test', isActive: true },
   ]);
   await FarmerProfile.collection.insertOne({
     userId: seller,
@@ -47,6 +48,7 @@ test('product creation validates the request and requires seller approval before
   const category = await Category.create({ name: 'Fruit', slug: 'fruit' });
   const app = express();
   app.use('/market', marketplace);
+  app.use('/admin', express.json(), adminRoutes, errorHandler);
   app.use(express.json(), routes, errorHandler);
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
@@ -56,7 +58,7 @@ test('product creation validates the request and requires seller approval before
     if (userId)
       headers.Authorization =
         'Bearer ' + jwt.sign({ id: userId }, process.env.JWT_SECRET || 'fallback-secret-for-dev');
-    const resource = method === 'PATCH' ? '/inventory' : '/products';
+    const resource = path.endsWith('/status') ? '/admin/products' : method === 'PATCH' ? '/inventory' : '/products';
     return fetch('http://127.0.0.1:' + server.address().port + resource + path, {
       method,
       headers,
@@ -112,6 +114,43 @@ test('product creation validates the request and requires seller approval before
   assert.equal((await request(seller, { status: 'active' }, 'PUT', '/' + saved.id)).status, 403);
   const list = await (await request(seller, undefined, 'GET')).json();
   assert.equal(list.data.products[0].status, 'pending_approval');
+
+  await t.test('approval is admin-only and publication requires continued eligibility', async () => {
+    const created = (await (await request(seller, product)).json()).data.product;
+    const path = '/' + created.id;
+    const review = (status, rejectionReason, actor = admin) =>
+      request(actor, { status, rejectionReason }, 'PATCH', path + '/status');
+    const approval = async () => (await (await request(seller, undefined, 'GET', path + '/approval-status')).json()).data;
+    const resubmit = actor => request(actor, {}, 'POST', path + '/resubmit');
+    const publicProduct = () => fetch('http://127.0.0.1:' + server.address().port + '/market/products' + path);
+    assert.equal(created.approvalStatus, 'PENDING');
+    assert.ok(created.submittedAt);
+    assert.equal((await publicProduct()).status, 404);
+    assert.equal((await review('active', '', seller)).status, 403);
+    assert.equal((await review('rejected', '  ')).status, 400);
+    assert.equal((await review('rejected', 'Correct the name')).status, 200);
+    const rejected = await approval();
+    assert.equal(rejected.approvalStatus, 'REJECTED');
+    assert.ok(rejected.reviewedAt);
+    assert.equal(rejected.rejectionReason, 'Correct the name');
+    assert.equal((await request(other, undefined, 'GET', path + '/approval-status')).status, 404);
+    assert.equal((await resubmit(other)).status, 403);
+    const filtered = await request(seller, undefined, 'GET', '?approvalStatus=REJECTED');
+    assert.deepEqual((await filtered.json()).data.products.map(p => p.id), [created.id]);
+    assert.equal((await request(seller, { name: 'Local pears' }, 'PUT', path)).status, 200);
+    assert.equal((await resubmit(seller)).status, 200);
+    assert.equal((await resubmit(seller)).status, 409);
+    const pending = await approval();
+    assert.equal(pending.approvalStatus, 'PENDING');
+    assert.equal(pending.reviewedAt, null);
+    assert.equal(pending.rejectionReason, '');
+    assert.equal((await review('active')).status, 200);
+    assert.equal((await approval()).approvalStatus, 'APPROVED');
+    assert.equal((await publicProduct()).status, 200);
+    await FarmerProfile.updateOne({ userId: seller }, { verificationStatus: 'suspended' });
+    assert.equal((await publicProduct()).status, 404);
+    await FarmerProfile.updateOne({ userId: seller }, { verificationStatus: 'approved' });
+  });
 
   await t.test('optional product details persist and partial edits preserve other nutrients', async () => {
     const nutrition = {

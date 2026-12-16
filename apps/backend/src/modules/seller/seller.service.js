@@ -278,6 +278,30 @@ export const getSellerStats = async (sellerUserId) => {
 /**
  * 4. Get Seller's Products (Strict Ownership)
  */
+const approvalStates = {
+  PENDING: ['pending_approval'],
+  APPROVED: ['active', 'inactive', 'suspended'],
+  REJECTED: ['rejected'],
+};
+
+function approvalInfo(product) {
+  const status = product.status === 'archived' ? product.statusBeforeArchive : product.status;
+  const approvalStatus = Object.keys(approvalStates).find(key => approvalStates[key].includes(status));
+  return {
+    approvalStatus: approvalStatus || 'PENDING',
+    submittedAt: product.submittedAt || product.createdAt,
+    reviewedAt: product.reviewedAt || null,
+    rejectionReason: approvalStatus === 'REJECTED' ? product.rejectionReason : '',
+  };
+}
+
+export async function getProductApproval(sellerId, productId) {
+  const product = await Product.findOne({ _id: productId, sellerId })
+    .select('status statusBeforeArchive createdAt submittedAt reviewedAt rejectionReason').lean();
+  if (!product) throw new AppError(API_MESSAGES.PRODUCT_NOT_FOUND, 404);
+  return approvalInfo(product);
+}
+
 export const getSellerProducts = async (sellerUserId, query = {}) => {
   const { category, search, status, sort = 'newest', page = 1, limit = 20 } = query;
 
@@ -286,7 +310,11 @@ export const getSellerProducts = async (sellerUserId, query = {}) => {
     status: { $ne: 'archived' },
   };
 
-  if (status && status !== 'all') {
+  if (query.approvalStatus) {
+    const states = approvalStates[query.approvalStatus];
+    if (!Array.isArray(states)) throw new AppError('Invalid approval status', 400);
+    filter.status = { $in: states };
+  } else if (status && status !== 'all') {
     filter.status = status;
   }
 
@@ -350,6 +378,7 @@ export const getSellerProducts = async (sellerUserId, query = {}) => {
     grade: p.grade || 'A',
     isOrganic: p.isOrganic ?? true,
     status: p.status,
+    ...approvalInfo(p),
     archivedAt: p.archivedAt,
     statusBeforeArchive: p.statusBeforeArchive,
     rating: p.rating || 5.0,
@@ -437,6 +466,7 @@ export const createSellerProduct = async (sellerUserId, body) => {
     ...data,
     sellerId: sellerUserId,
     status: 'pending_approval',
+    submittedAt: new Date(),
     discountPrice: data.discountPrice ?? data.price,
     images: [],
   });
@@ -469,6 +499,7 @@ export const createSellerProduct = async (sellerUserId, body) => {
     grade: populated.grade,
     isOrganic: populated.isOrganic,
     status: populated.status,
+    ...approvalInfo(populated),
     image: populated.images?.[0]?.url,
     images: populated.images,
   };
@@ -515,6 +546,7 @@ export const getSellerProductById = async (sellerUserId, productId) => {
     grade: product.grade,
     isOrganic: product.isOrganic,
     status: product.status,
+    ...approvalInfo(product),
     archivedAt: product.archivedAt,
     images: product.images,
     image: product.images?.[0]?.url,
@@ -526,6 +558,29 @@ export const getSellerProductById = async (sellerUserId, productId) => {
 /**
  * 7. Update Seller Product (Strict Ownership Guard)
  */
+export async function resubmitProduct(sellerId, productId) {
+  const product = await Product.findById(productId);
+  if (!product) throw new AppError(API_MESSAGES.PRODUCT_NOT_FOUND, 404);
+  if (!product.sellerId.equals(sellerId)) throw new AppError('Not your product', 403);
+  if (product.status !== 'rejected') throw new AppError('Only rejected products can be resubmitted', 409);
+  await requirePublishing(sellerId);
+  await validateCategory(product.categoryId, product.subcategoryId);
+  const submittedAt = new Date();
+  const result = await Product.updateOne(
+    { _id: productId, sellerId, status: 'rejected', updatedAt: product.updatedAt },
+    {
+      $set: { status: 'pending_approval', submittedAt, rejectionReason: '' },
+      $unset: { reviewedAt: 1 },
+      $push: { updateHistory: { timestamp: submittedAt, changes: [
+        { field: 'status', previousValue: 'rejected', newValue: 'pending_approval' },
+        { field: 'rejectionReason', previousValue: product.rejectionReason, newValue: '' },
+      ] } },
+    }
+  );
+  if (!result.matchedCount) throw new AppError('Refresh the product and retry', 409);
+  return getSellerProductById(sellerId, productId);
+}
+
 const productUpdate = productFields.partial().extend({
   status: z.string().optional(),
   updatedAt: z.string().datetime().optional(),

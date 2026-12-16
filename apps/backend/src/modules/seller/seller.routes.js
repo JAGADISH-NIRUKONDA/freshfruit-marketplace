@@ -25,6 +25,8 @@ router.get('/products', authorize('seller'), sellerController.getProducts);
 router.post('/products', authorize('seller'), sellerController.createProduct);
 router.use('/products/:id/images', imageRoutes);
 router.get('/products/:id', authorize('seller'), sellerController.getProductById);
+router.get('/products/:id/approval-status', authorize('seller'), sellerController.getProductApproval);
+router.post('/products/:id/resubmit', authorize('seller'), sellerController.resubmitProduct);
 router.put('/products/:id', authorize('seller'), sellerController.updateProduct);
 router.delete('/products/:id', authorize('seller'), sellerController.archiveProduct);
 router.patch('/products/:id/archive', authorize('seller'), sellerController.archiveProduct);

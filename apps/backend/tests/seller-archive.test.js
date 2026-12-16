@@ -59,7 +59,7 @@ test('archive and soft delete preserve orders, stock and approval state', async 
   };
   const list = async (path, userId) => (await (await request(path, 'GET', userId)).json()).data;
   const path = '/seller/products/' + product.id;
-  assert.equal((await list('/products')).total, 1);
+  assert.equal((await list('/products')).total, 0, 'unverified seller must not be visible');
   assert.equal((await request(path, 'DELETE', null)).status, 401);
   assert.equal((await request(path, 'DELETE', other)).status, 403);
   assert.equal((await request(path + '/archive', 'PATCH', other)).status, 403);
