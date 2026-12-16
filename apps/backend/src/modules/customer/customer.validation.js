@@ -40,3 +40,16 @@ export const updateProfileSchema = z
       data.bio !== undefined,
     { message: 'At least one profile field must be provided' }
   );
+
+export const updatePreferencesSchema = z
+  .object({
+    dietaryPreference: z.enum(['all', 'organic_only', 'seasonal', 'vegan']).optional(),
+    preferredLanguage: z.enum(['en', 'hi', 'te', 'ta', 'kn']).optional(),
+    currency: z.enum(['INR', 'USD']).optional(),
+    deliverySlotPreference: z.enum(['morning', 'afternoon', 'evening', 'anytime']).optional(),
+    ecoPackaging: z.boolean().optional(),
+    substituteIfOutOfStock: z.boolean().optional(),
+  })
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
+    message: 'At least one preference field must be provided',
+  });

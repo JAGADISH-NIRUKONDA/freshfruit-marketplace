@@ -272,4 +272,22 @@ export const customerController = {
       next(err);
     }
   },
+
+  async getPreferences(req, res, next) {
+    try {
+      const data = await customerService.getPreferences(req.user._id);
+      return successResponse(res, { statusCode: 200, message: 'Preferences retrieved', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async updatePreferences(req, res, next) {
+    try {
+      const data = await customerService.updatePreferences(req.user._id, req.body);
+      return successResponse(res, { statusCode: 200, message: 'Preferences updated', data });
+    } catch (err) {
+      next(err);
+    }
+  },
 };

@@ -319,4 +319,24 @@ export const customerApi = {
     if (!res.ok) throw new Error(json.message || 'Failed to change password');
     return json.data;
   },
+
+  async getPreferences() {
+    const res = await fetch(`${API_BASE}/customer/preferences`, {
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch preferences');
+    return json.data;
+  },
+
+  async updatePreferences(prefData) {
+    const res = await fetch(`${API_BASE}/customer/preferences`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(prefData),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to update preferences');
+    return json.data;
+  },
 };

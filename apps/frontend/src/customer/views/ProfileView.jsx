@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { User, Mail, Phone, Camera, Save, CheckCircle2, AlertCircle, Lock } from 'lucide-react';
+import { User, Mail, Phone, Camera, Save, CheckCircle2, AlertCircle, Lock, Sliders } from 'lucide-react';
 import { customerApi } from '../../services/customerApi';
 
 const PHONE_REGEX = /^(\+?[0-9][0-9\s-]{8,16}[0-9])?$/;
@@ -22,6 +22,17 @@ export default function ProfileView({ customerUser, onProfileUpdated }) {
   const [pwSaving, setPwSaving] = useState(false);
   const [pwFeedback, setPwFeedback] = useState(null);
 
+  const [prefs, setPrefs] = useState({
+    dietaryPreference: 'all',
+    preferredLanguage: 'en',
+    currency: 'INR',
+    deliverySlotPreference: 'anytime',
+    ecoPackaging: true,
+    substituteIfOutOfStock: false,
+  });
+  const [prefSaving, setPrefSaving] = useState(false);
+  const [prefFeedback, setPrefFeedback] = useState(null);
+
   useEffect(() => {
     let active = true;
     customerApi
@@ -35,6 +46,9 @@ export default function ProfileView({ customerUser, onProfileUpdated }) {
           avatar: data.avatar || '',
           bio: data.bio || '',
         });
+        if (data.preferences) {
+          setPrefs((prev) => ({ ...prev, ...data.preferences }));
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -136,6 +150,21 @@ export default function ProfileView({ customerUser, onProfileUpdated }) {
       setPwFeedback({ type: 'error', message: err.message || 'Failed to update password' });
     } finally {
       setPwSaving(false);
+    }
+  };
+
+  const handleSavePreferences = async (e) => {
+    e.preventDefault();
+    setPrefSaving(true);
+    setPrefFeedback(null);
+    try {
+      const updated = await customerApi.updatePreferences(prefs);
+      if (updated) setPrefs((prev) => ({ ...prev, ...updated }));
+      setPrefFeedback({ type: 'success', message: 'Account preferences saved.' });
+    } catch (err) {
+      setPrefFeedback({ type: 'error', message: err.message || 'Failed to save preferences' });
+    } finally {
+      setPrefSaving(false);
     }
   };
 
@@ -346,6 +375,120 @@ export default function ProfileView({ customerUser, onProfileUpdated }) {
           </button>
         </form>
       </div>
+
+      <form
+        onSubmit={handleSavePreferences}
+        className="bg-white rounded-3xl p-6 border border-stone-200/80 shadow-xs space-y-5"
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+          <div className="flex items-center gap-2">
+            <Sliders className="w-4 h-4 text-[#0a3d24]" />
+            <h3 className="text-sm font-black text-stone-900">Account Preferences</h3>
+          </div>
+          <span className="text-[11px] text-stone-400">Personalize shopping & delivery</span>
+        </div>
+
+        {prefFeedback && (
+          <div
+            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold ${
+              prefFeedback.type === 'success'
+                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                : 'bg-rose-50 text-rose-700 border border-rose-200'
+            }`}
+          >
+            {prefFeedback.message}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div>
+            <label className="block text-xs font-bold text-stone-700 mb-1.5">Dietary Focus</label>
+            <select
+              value={prefs.dietaryPreference}
+              onChange={(e) => setPrefs((p) => ({ ...p, dietaryPreference: e.target.value }))}
+              className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-xs focus:outline-none focus:border-emerald-600 bg-white"
+            >
+              <option value="all">All Fresh Produce</option>
+              <option value="organic_only">Organic Only</option>
+              <option value="seasonal">Seasonal Picks</option>
+              <option value="vegan">Plant / Vegan</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-stone-700 mb-1.5">Delivery Slot</label>
+            <select
+              value={prefs.deliverySlotPreference}
+              onChange={(e) => setPrefs((p) => ({ ...p, deliverySlotPreference: e.target.value }))}
+              className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-xs focus:outline-none focus:border-emerald-600 bg-white"
+            >
+              <option value="anytime">Anytime</option>
+              <option value="morning">Morning (7 AM – 11 AM)</option>
+              <option value="afternoon">Afternoon (12 PM – 4 PM)</option>
+              <option value="evening">Evening (5 PM – 9 PM)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-stone-700 mb-1.5">Language</label>
+            <select
+              value={prefs.preferredLanguage}
+              onChange={(e) => setPrefs((p) => ({ ...p, preferredLanguage: e.target.value }))}
+              className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-xs focus:outline-none focus:border-emerald-600 bg-white"
+            >
+              <option value="en">English</option>
+              <option value="hi">Hindi</option>
+              <option value="te">Telugu</option>
+              <option value="ta">Tamil</option>
+              <option value="kn">Kannada</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-stone-700 mb-1.5">Currency</label>
+            <select
+              value={prefs.currency}
+              onChange={(e) => setPrefs((p) => ({ ...p, currency: e.target.value }))}
+              className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-xs focus:outline-none focus:border-emerald-600 bg-white"
+            >
+              <option value="INR">INR (₹)</option>
+              <option value="USD">USD ($)</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+          <div className="flex flex-wrap gap-6">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={prefs.ecoPackaging}
+                onChange={(e) => setPrefs((p) => ({ ...p, ecoPackaging: e.target.checked }))}
+                className="rounded border-stone-300 text-emerald-700"
+              />
+              Eco-friendly paper packaging
+            </label>
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={prefs.substituteIfOutOfStock}
+                onChange={(e) => setPrefs((p) => ({ ...p, substituteIfOutOfStock: e.target.checked }))}
+                className="rounded border-stone-300 text-emerald-700"
+              />
+              Allow smart produce substitution if out of stock
+            </label>
+          </div>
+
+          <button
+            type="submit"
+            disabled={prefSaving}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#0a3d24] text-white text-xs font-bold hover:bg-emerald-900 disabled:opacity-60 transition cursor-pointer"
+          >
+            <Save className="w-4 h-4" />
+            <span>{prefSaving ? 'Saving...' : 'Save Preferences'}</span>
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

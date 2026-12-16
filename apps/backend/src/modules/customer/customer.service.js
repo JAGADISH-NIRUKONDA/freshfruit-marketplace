@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { User } from '../auth/user.model.js';
-import { updateProfileSchema } from './customer.validation.js';
+import { updateProfileSchema, updatePreferencesSchema } from './customer.validation.js';
 import { AppError } from '../../utils/response.js';
 import { Order } from '../admin/models/order.model.js';
 import { Product } from '../admin/models/product.model.js';
@@ -822,6 +822,37 @@ export const customerService = {
 
     if (!user) throw new AppError('Customer not found', 404);
     return user;
+  },
+
+  async getPreferences(customerId) {
+    const user = await User.findById(customerId).select('preferences').lean();
+    if (!user) throw new AppError('Customer not found', 404);
+    return {
+      dietaryPreference: 'all',
+      preferredLanguage: 'en',
+      currency: 'INR',
+      deliverySlotPreference: 'anytime',
+      ecoPackaging: true,
+      substituteIfOutOfStock: false,
+      ...(user.preferences || {}),
+    };
+  },
+
+  async updatePreferences(customerId, prefData) {
+    const validated = updatePreferencesSchema.parse(prefData);
+    const setFields = {};
+    for (const [k, v] of Object.entries(validated)) {
+      if (v !== undefined) setFields[`preferences.${k}`] = v;
+    }
+
+    const user = await User.findByIdAndUpdate(
+      customerId,
+      { $set: setFields },
+      { new: true, runValidators: true }
+    ).select('preferences');
+
+    if (!user) throw new AppError('Customer not found', 404);
+    return user.preferences;
   },
 
   async getCustomerReviews(customerId) {
