@@ -14,6 +14,7 @@ import {
   checkoutDeliveryAddressSchema,
   checkoutOrderSchema,
   cancelOrderSchema,
+  returnRequestSchema,
 } from './customer.validation.js';
 import { AppError } from '../../utils/response.js';
 import { calculateCartTotals } from './cartPricing.js';
@@ -475,6 +476,42 @@ export const customerService = {
       status: 'cancelled',
       timestamp: new Date(),
       note: fullReason,
+    });
+
+    await order.save();
+    return order;
+  },
+
+  async requestReturnRefund(customerId, orderId, payload = {}) {
+    if (!mongoose.Types.ObjectId.isValid(String(orderId))) {
+      throw new AppError('Invalid order ID', 400);
+    }
+    const { reason, resolution, note } = returnRequestSchema.parse(payload);
+
+    const order = await Order.findOne({ _id: orderId, customerId });
+    if (!order) throw new AppError('Order not found', 404);
+
+    if (order.returnRequest?.status && ['requested', 'approved', 'refunded'].includes(order.returnRequest.status)) {
+      throw new AppError('A return or refund request already exists for this order', 400);
+    }
+    if (order.status !== 'delivered') {
+      throw new AppError('Return and refund requests are only available for delivered orders', 400);
+    }
+
+    order.status = 'returned';
+    order.returnRequest = {
+      status: 'requested',
+      reason,
+      resolution,
+      refundAmount: order.totalAmount || 0,
+      note,
+      requestedAt: new Date(),
+    };
+    if (!Array.isArray(order.events)) order.events = [];
+    order.events.push({
+      status: 'returned',
+      timestamp: new Date(),
+      note: `Return/${resolution} requested: ${reason}`,
     });
 
     await order.save();

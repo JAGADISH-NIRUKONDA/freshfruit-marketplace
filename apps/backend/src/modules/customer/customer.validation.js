@@ -174,3 +174,13 @@ export const cancelOrderSchema = z.object({
     .max(300, 'Reason cannot exceed 300 characters'),
   note: z.string().trim().max(300).optional().default(''),
 });
+
+export const returnRequestSchema = z.object({
+  reason: z
+    .string({ required_error: 'Return reason is required' })
+    .trim()
+    .min(3, 'Please provide a return reason (min 3 characters)')
+    .max(300, 'Reason cannot exceed 300 characters'),
+  resolution: z.enum(['refund', 'replacement']).optional().default('refund'),
+  note: z.string().trim().max(400, 'Note cannot exceed 400 characters').optional().default(''),
+});

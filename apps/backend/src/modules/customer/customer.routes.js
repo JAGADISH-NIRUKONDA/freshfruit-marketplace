@@ -19,6 +19,7 @@ router.post('/checkout/validate', customerController.validateCheckout);
 router.post('/checkout/delivery-fee', customerController.getDeliveryFeeQuote);
 router.post('/orders', customerController.createOrder);
 router.patch('/orders/:id/cancel', customerController.cancelOrder);
+router.post('/orders/:id/return-refund', customerController.requestReturnRefund);
 
 // 3. Cart
 router.get('/cart', customerController.getCart);

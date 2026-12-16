@@ -123,6 +123,22 @@ const orderSchema = new mongoose.Schema(
       enum: ['pending', 'paid', 'failed', 'refunded'],
       default: 'pending',
     },
+    returnRequest: {
+      status: {
+        type: String,
+        enum: ['none', 'requested', 'approved', 'rejected', 'refunded'],
+        default: 'none',
+      },
+      reason: { type: String, default: '' },
+      resolution: {
+        type: String,
+        enum: ['refund', 'replacement'],
+        default: 'refund',
+      },
+      refundAmount: { type: Number, default: 0, min: 0 },
+      note: { type: String, default: '' },
+      requestedAt: { type: Date, default: null },
+    },
     events: [orderEventSchema],
   },
   {
