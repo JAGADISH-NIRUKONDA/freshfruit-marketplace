@@ -46,6 +46,7 @@ export default function CustomerDashboard({
   onAddToCart,
   onUpdateCartQuantity,
   onRemoveFromCart,
+  onClearCart,
   wishlist = [],
   onToggleWishlist,
 }) {
@@ -533,6 +534,7 @@ export default function CustomerDashboard({
               onRemoveItem={onRemoveFromCart}
               onNavigateTab={(tab) => setActiveTab(tab)}
               onOrderSuccess={async () => {
+                if (onClearCart) onClearCart();
                 await refreshStats();
               }}
             />
