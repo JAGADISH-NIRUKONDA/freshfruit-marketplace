@@ -33,6 +33,7 @@ import SellerOnboarding from './SellerOnboarding';
 import SellerDocuments from './SellerDocuments';
 import ProductImages, { saveImages } from './ProductImages';
 import { sellerApi } from '../services/sellerApi';
+import { NutritionFields, nutritionInputs, nutritionPatch } from '../components/ProductNutrition';
 
 function editValues(product) {
   return {
@@ -40,6 +41,10 @@ function editValues(product) {
     categoryId: product.categoryId || '',
     subcategoryId: product.subcategoryId || null,
     description: product.description || '',
+    variety: product.variety || '',
+    origin: product.origin || '',
+    shelfLifeDays: product.shelfLifeDays ?? null,
+    nutrition: nutritionInputs(product),
     price: product.price,
     availableQuantity: product.availableQuantity,
     unit: product.unit || 'kg',
@@ -406,13 +411,17 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
     setSavingProduct(true);
     let saved;
     try {
+      const original = editingProduct ? editValues(editingProduct) : {};
+      const { nutrition, shelfLifeDays, ...fields } = productForm;
+      const patch = nutritionPatch(nutrition || {}, original.nutrition || {});
       const values = {
-        ...productForm,
+        ...fields,
+        ...(Object.keys(patch).length ? { nutrition: patch } : {}),
+        ...(shelfLifeDays !== undefined ? { shelfLifeDays: shelfLifeDays ? Number(shelfLifeDays) : null } : {}),
         price: Number(productForm.price),
         availableQuantity: Number(productForm.availableQuantity),
       };
       if (editingProduct) {
-        const original = editValues(editingProduct);
         const changes = Object.fromEntries(
           Object.entries(values).filter(([key, value]) => value !== original[key])
         );
@@ -1103,8 +1112,10 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                     </button>
                   )}
                   <label className="block font-bold text-stone-700">
-                    Description *
+                    Product description *
                     <textarea
+                      rows={5}
+                      maxLength={5000}
                       required
                       value={productForm.description}
                       onChange={(e) =>
@@ -1113,6 +1124,8 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
                       className="mt-1 w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 font-normal"
                     />
                   </label>
+                  <NutritionFields form={productForm} setForm={setProductForm}
+                    servingSize={editingProduct?.nutrition?.servingSize} />
                   <div className="grid grid-cols-2 gap-3">
                     {['harvestDate', 'expiryDate'].map((field) => (
                       <label key={field} className="font-bold text-stone-700">

@@ -323,6 +323,9 @@ router.get('/products/:id', async (req, res, next) => {
       harvestDate: prod.harvestDate
         ? new Date(prod.harvestDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })
         : 'Daily Morning Harvest',
+      variety: prod.variety,
+      origin: prod.origin,
+      shelfLifeDays: prod.shelfLifeDays,
       nutrition: buildNutritionInfo(prod),
       gallery: buildProductGallery(prod),
       images: buildProductGallery(prod).map((g) => g.detail),

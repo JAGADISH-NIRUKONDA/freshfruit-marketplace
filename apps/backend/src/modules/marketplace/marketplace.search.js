@@ -135,67 +135,10 @@ export function resolveSortAndPagination({ sort = 'rating', page = 1, limit = 12
 }
 
 export function buildNutritionInfo(prod = {}) {
-  const name = String(prod.name || '').toLowerCase();
-  let defaults = {
-    servingSize: '100g',
-    calories: 52,
-    carbs: '13.8g',
-    fiber: '2.4g',
-    sugar: '10.1g',
-    protein: '0.6g',
-    vitaminC: '16% DV',
-    potassium: '125mg',
-    highlights: ['Rich in Antioxidants', 'Zero Added Sugar', 'Farm-Fresh Harvest'],
-    storageTips: 'Refrigerate at 2–5°C in a breathable crisper drawer and rinse just before eating.',
-  };
-
-  if (/citrus|orange|lemon|lime|berry|strawberr|kiwi/.test(name)) {
-    defaults = {
-      ...defaults,
-      calories: 47,
-      vitaminC: '88% DV',
-      fiber: '2.6g',
-      highlights: ['High Vitamin C', 'Immunity Booster', 'Natural Flavonoids'],
-    };
-  } else if (/spinach|kale|green|lettuce|herb|broccoli/.test(name)) {
-    defaults = {
-      ...defaults,
-      calories: 25,
-      carbs: '3.9g',
-      sugar: '0.6g',
-      protein: '2.8g',
-      vitaminC: '45% DV',
-      potassium: '460mg',
-      highlights: ['Iron & Folate Rich', 'Low Calorie Greens', 'Hydrating'],
-      storageTips: 'Wrap loosely in a damp paper towel inside a ventilated bag at 2–4°C.',
-    };
-  } else if (/mango|banana|avocado|pineapple|papaya/.test(name)) {
-    defaults = {
-      ...defaults,
-      calories: 65,
-      carbs: '15.2g',
-      potassium: '210mg',
-      vitaminC: '60% DV',
-      highlights: ['Energy & Potassium', 'Tropical Enzymes', 'Sun-Ripened'],
-      storageTips: 'Keep at room temperature until fragrant and slightly yielding, then chill.',
-    };
-  }
-
-  const stored = prod.nutrition || {};
-  return {
-    servingSize: stored.servingSize || defaults.servingSize,
-    calories: stored.calories ?? defaults.calories,
-    carbs: stored.carbs || defaults.carbs,
-    fiber: stored.fiber || defaults.fiber,
-    sugar: stored.sugar || defaults.sugar,
-    protein: stored.protein || defaults.protein,
-    vitaminC: stored.vitaminC || defaults.vitaminC,
-    potassium: stored.potassium || defaults.potassium,
-    highlights: Array.isArray(stored.highlights) && stored.highlights.length > 0
-      ? stored.highlights
-      : defaults.highlights,
-    storageTips: stored.storageTips || defaults.storageTips,
-  };
+  const info = Object.fromEntries(Object.entries(prod.nutrition || {}).filter(([, value]) =>
+    value != null && value !== '' && (!Array.isArray(value) || value.length)
+  ));
+  return Object.keys(info).length ? info : null;
 }
 
 const DEFAULT_PRODUCT_IMAGE =
