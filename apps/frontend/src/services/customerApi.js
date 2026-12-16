@@ -158,6 +158,27 @@ export const customerApi = {
     return json.data;
   },
 
+  async syncWishlist(productIds = []) {
+    const res = await fetch(`${API_BASE}/customer/wishlist/sync`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ productIds }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to sync wishlist');
+    return json.data;
+  },
+
+  async clearWishlist() {
+    const res = await fetch(`${API_BASE}/customer/wishlist`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to clear wishlist');
+    return json.data;
+  },
+
   // 5. Addresses Management
   async getAddresses() {
     const res = await fetch(`${API_BASE}/customer/addresses`, {

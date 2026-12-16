@@ -622,47 +622,85 @@ export const customerService = {
   // 4. Wishlist Management
   async getWishlist(customerId) {
     const user = await User.findById(customerId).populate('wishlist.productId').lean();
-    if (!user) throw new Error('Customer not found');
+    if (!user) throw new AppError('Customer not found', 404);
 
-    const items = (user.wishlist || []).map(w => {
-      const p = w.productId;
-      if (!p) return null;
-      return {
-        productId: p._id,
-        name: p.title || p.name,
-        price: p.price,
-        originalPrice: p.compareAtPrice || Math.round(p.price * 1.25),
-        unit: p.unit || 'kg',
-        image: p.images?.[0]?.url || 'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?w=200&auto=format&fit=crop&q=80',
-        stock: p.stockQuantity || p.stock || 50,
-        inStock: (p.stockQuantity || p.stock || 0) > 0,
-        rating: p.rating?.average || 4.8,
-        addedAt: w.addedAt,
-      };
-    }).filter(Boolean);
+    const items = (user.wishlist || [])
+      .map((w) => {
+        const p = w.productId;
+        if (!p) return null;
+        const unitPrice = p.discountPrice || p.price || 0;
+        const available = Math.max(0, (p.availableQuantity ?? p.stockQuantity ?? p.stock ?? 50) - (p.reservedQuantity ?? 0));
+        return {
+          id: p._id,
+          _id: p._id,
+          productId: p._id,
+          name: p.name || p.title,
+          price: unitPrice,
+          discountPrice: unitPrice,
+          originalPrice: p.discountPrice ? p.price : Math.round(unitPrice * 1.25),
+          unit: p.unit || 'kg',
+          image: p.images?.[0]?.url || 'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?w=200&auto=format&fit=crop&q=80',
+          stock: available,
+          inStock: available > 0 && p.status === 'active',
+          availableQuantity: available,
+          rating: typeof p.rating === 'number' ? p.rating : p.rating?.average || 4.8,
+          addedAt: w.addedAt,
+        };
+      })
+      .filter(Boolean);
 
     return { items, count: items.length };
   },
 
   async toggleWishlist(customerId, productId) {
+    if (!productId || !mongoose.Types.ObjectId.isValid(String(productId))) {
+      throw new AppError('Invalid product ID format', 400);
+    }
     const user = await User.findById(customerId);
-    if (!user) throw new Error('Customer not found');
+    if (!user) throw new AppError('Customer not found', 404);
 
     if (!user.wishlist) user.wishlist = [];
 
-    const index = user.wishlist.findIndex(w => w.productId.toString() === productId.toString());
+    const index = user.wishlist.findIndex((w) => w.productId.toString() === productId.toString());
     let isWishlisted = false;
 
     if (index > -1) {
       user.wishlist.splice(index, 1);
       isWishlisted = false;
     } else {
+      const exists = await Product.exists({ _id: productId });
+      if (!exists) throw new AppError('Product not found', 404);
       user.wishlist.push({ productId, addedAt: new Date() });
       isWishlisted = true;
     }
 
     await user.save();
     return { isWishlisted, count: user.wishlist.length };
+  },
+
+  async syncWishlist(customerId, productIds = []) {
+    const user = await User.findById(customerId);
+    if (!user) throw new AppError('Customer not found', 404);
+    if (!user.wishlist) user.wishlist = [];
+
+    const existingSet = new Set(user.wishlist.map((w) => w.productId.toString()));
+    for (const rawId of productIds || []) {
+      const pid = (rawId || '').toString();
+      if (!mongoose.Types.ObjectId.isValid(pid) || existingSet.has(pid)) continue;
+      existingSet.add(pid);
+      user.wishlist.push({ productId: pid, addedAt: new Date() });
+    }
+
+    await user.save();
+    return this.getWishlist(customerId);
+  },
+
+  async clearWishlist(customerId) {
+    const user = await User.findById(customerId);
+    if (!user) throw new AppError('Customer not found', 404);
+    user.wishlist = [];
+    await user.save();
+    return { items: [], count: 0 };
   },
 
   // 5. Addresses Management

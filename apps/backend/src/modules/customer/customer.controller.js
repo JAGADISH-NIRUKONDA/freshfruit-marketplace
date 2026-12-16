@@ -132,6 +132,24 @@ export const customerController = {
     }
   },
 
+  async syncWishlist(req, res, next) {
+    try {
+      const data = await customerService.syncWishlist(req.user._id, req.body.productIds || []);
+      return successResponse(res, { statusCode: 200, message: 'Wishlist synced', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async clearWishlist(req, res, next) {
+    try {
+      const data = await customerService.clearWishlist(req.user._id);
+      return successResponse(res, { statusCode: 200, message: 'Wishlist cleared', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   // Addresses
   async getAddresses(req, res, next) {
     try {

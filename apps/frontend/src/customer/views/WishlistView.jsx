@@ -6,9 +6,11 @@ export default function WishlistView({
   onMoveToCart,
   onNavigateTab,
   onOpenProductDetails,
+  onWishlistChanged,
 }) {
   const [wishlistItems, setWishlistItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [inStockOnly, setInStockOnly] = useState(false);
 
   const fetchWishlist = async () => {
     setLoading(true);
@@ -30,10 +32,23 @@ export default function WishlistView({
     try {
       await customerApi.toggleWishlist(productId);
       setWishlistItems((prev) => prev.filter((item) => (item.productId || item._id) !== productId));
+      if (onWishlistChanged) onWishlistChanged(productId);
     } catch (err) {
       console.error('Failed to remove from wishlist:', err);
     }
   };
+
+  const handleClearWishlist = async () => {
+    try {
+      await customerApi.clearWishlist();
+      setWishlistItems([]);
+      if (onWishlistChanged) onWishlistChanged(null, true);
+    } catch (err) {
+      console.error('Failed to clear wishlist:', err);
+    }
+  };
+
+  const displayedItems = inStockOnly ? wishlistItems.filter((i) => i.inStock) : wishlistItems;
 
   return (
     <div className="space-y-6 text-left">
@@ -48,13 +63,35 @@ export default function WishlistView({
           </p>
         </div>
 
-        <button
-          onClick={() => onNavigateTab('shop')}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-800 transition cursor-pointer"
-        >
-          <span>Continue Shopping</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setInStockOnly((v) => !v)}
+            className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+              inStockOnly
+                ? 'bg-emerald-700 text-white border-emerald-700'
+                : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'
+            }`}
+          >
+            In Stock Only
+          </button>
+          {wishlistItems.length > 0 && (
+            <button
+              type="button"
+              onClick={handleClearWishlist}
+              className="px-3 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-bold transition cursor-pointer"
+            >
+              Clear All
+            </button>
+          )}
+          <button
+            onClick={() => onNavigateTab('shop')}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-800 transition cursor-pointer"
+          >
+            <span>Continue Shopping</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       {loading ? (
@@ -87,7 +124,7 @@ export default function WishlistView({
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-          {wishlistItems.map((item) => {
+          {displayedItems.map((item) => {
             const id = item.productId || item._id;
             return (
               <div
