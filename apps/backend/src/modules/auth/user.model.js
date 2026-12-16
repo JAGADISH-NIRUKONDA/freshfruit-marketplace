@@ -46,6 +46,30 @@ const userSchema = new mongoose.Schema(
       trim: true,
       maxlength: [300, 'Bio cannot exceed 300 characters'],
     },
+    preferences: {
+      dietaryPreference: {
+        type: String,
+        enum: ['all', 'organic_only', 'seasonal', 'vegan'],
+        default: 'all',
+      },
+      preferredLanguage: {
+        type: String,
+        enum: ['en', 'hi', 'te', 'ta', 'kn'],
+        default: 'en',
+      },
+      currency: {
+        type: String,
+        enum: ['INR', 'USD'],
+        default: 'INR',
+      },
+      deliverySlotPreference: {
+        type: String,
+        enum: ['morning', 'afternoon', 'evening', 'anytime'],
+        default: 'anytime',
+      },
+      ecoPackaging: { type: Boolean, default: true },
+      substituteIfOutOfStock: { type: Boolean, default: false },
+    },
     addresses: [
       {
         label: { type: String, default: 'Home' },

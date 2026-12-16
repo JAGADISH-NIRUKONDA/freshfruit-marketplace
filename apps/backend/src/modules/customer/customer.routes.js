@@ -52,9 +52,11 @@ router.get('/tickets', customerController.getTickets);
 router.post('/tickets', customerController.createTicket);
 router.post('/tickets/:id/messages', customerController.addTicketMessage);
 
-// 10. Profile
+// 10. Profile & Preferences
 router.get('/profile', customerController.getProfile);
 router.put('/profile', customerController.updateProfile);
 router.put('/password', customerController.changePassword);
+router.get('/preferences', customerController.getPreferences);
+router.put('/preferences', customerController.updatePreferences);
 
 export default router;
