@@ -5,6 +5,7 @@ import {
   loginSchema,
 } from './auth.validation.js';
 import { successResponse } from '../../utils/response.js';
+import { HTTP_STATUS } from '../../constants/httpStatus.js';
 
 export const registerUser = async (req, res, next) => {
   try {
@@ -12,7 +13,7 @@ export const registerUser = async (req, res, next) => {
     const result = await authService.register(validatedData);
 
     return successResponse(res, {
-      statusCode: 201,
+      statusCode: HTTP_STATUS.CREATED,
       message: 'User registered successfully',
       data: result,
     });
@@ -27,7 +28,7 @@ export const registerDeliveryPartner = async (req, res, next) => {
     const result = await authService.registerDeliveryPartner(validatedData);
 
     return successResponse(res, {
-      statusCode: 201,
+      statusCode: HTTP_STATUS.CREATED,
       message: 'Delivery partner registered successfully. Account verification is pending.',
       data: result,
     });
@@ -42,7 +43,7 @@ export const loginUser = async (req, res, next) => {
     const result = await authService.login(validatedData);
 
     return successResponse(res, {
-      statusCode: 200,
+      statusCode: HTTP_STATUS.OK,
       message: 'User logged in successfully',
       data: result,
     });
@@ -56,7 +57,7 @@ export const getMe = async (req, res, next) => {
     const profile = await authService.getProfile(req.user._id);
 
     return successResponse(res, {
-      statusCode: 200,
+      statusCode: HTTP_STATUS.OK,
       message: 'Current user profile retrieved successfully',
       data: { user: profile },
     });
