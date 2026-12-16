@@ -55,6 +55,17 @@ export const customerApi = {
     return json.data;
   },
 
+  async getDeliveryFeeQuote(payload) {
+    const res = await fetch(`${API_BASE}/customer/checkout/delivery-fee`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to calculate delivery fee');
+    return json.data;
+  },
+
   async createOrder(orderData) {
     const res = await fetch(`${API_BASE}/customer/orders`, {
       method: 'POST',

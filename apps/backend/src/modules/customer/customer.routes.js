@@ -15,6 +15,7 @@ router.get('/dashboard-stats', customerController.getDashboardStats);
 router.get('/orders', customerController.getOrders);
 router.get('/orders/:id', customerController.getOrderById);
 router.post('/checkout/validate', customerController.validateCheckout);
+router.post('/checkout/delivery-fee', customerController.getDeliveryFeeQuote);
 router.post('/orders', customerController.createOrder);
 router.patch('/orders/:id/cancel', customerController.cancelOrder);
 

@@ -1,4 +1,11 @@
-export function calculateCartTotals({ items = [], coupon = null, expectedPrices = {} } = {}) {
+import { calculateDeliveryFee } from './deliveryFee.js';
+
+export function calculateCartTotals({
+  items = [],
+  coupon = null,
+  expectedPrices = {},
+  deliveryOptions = {},
+} = {}) {
   const normalizedItems = [];
   const priceChanges = [];
   let subtotal = 0;
@@ -60,7 +67,14 @@ export function calculateCartTotals({ items = [], coupon = null, expectedPrices 
     }
   }
 
-  const deliveryCharge = subtotal > 500 || subtotal === 0 ? 0 : 40;
+  const deliveryQuote = calculateDeliveryFee({
+    subtotal,
+    pincode: deliveryOptions.pincode,
+    deliverySlot: deliveryOptions.deliverySlot,
+    baseDeliveryFee: deliveryOptions.baseDeliveryFee ?? 40,
+    freeDeliveryThreshold: deliveryOptions.freeDeliveryThreshold ?? 500,
+  });
+  const deliveryCharge = deliveryQuote.deliveryFee;
   const total = Math.max(0, Math.round((subtotal - discount + deliveryCharge) * 100) / 100);
 
   return {
@@ -71,6 +85,7 @@ export function calculateCartTotals({ items = [], coupon = null, expectedPrices 
     appliedCoupon,
     couponError,
     deliveryCharge,
+    deliveryBreakdown: deliveryQuote,
     estimatedSavings: Math.round(estimatedSavings * 100) / 100,
     total,
     priceChanges,
