@@ -11,6 +11,7 @@ import {
   resolveCategoryFilter,
   resolveSortAndPagination,
   buildNutritionInfo,
+  buildProductGallery,
 } from './marketplace.search.js';
 
 const router = Router();
@@ -86,6 +87,7 @@ router.get('/products', async (req, res, next) => {
     const enrichedProducts = products.map((prod) => {
       const sId = prod.sellerId?._id?.toString();
       const fp = sId ? farmerMap[sId] : null;
+      const gallery = buildProductGallery(prod);
       return {
         id: prod._id,
         _id: prod._id,
@@ -105,9 +107,9 @@ router.get('/products', async (req, res, next) => {
         grade: prod.grade || 'A',
         isOrganic: prod.isOrganic ?? true,
         harvestDate: prod.harvestDate ? 'Harvested Today' : 'Daily Fresh Picked',
-        image:
-          prod.images?.[0]?.url ||
-          'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?w=600&q=80',
+        image: gallery[0].card,
+        images: gallery.map((g) => g.detail),
+        gallery,
         farm: fp?.farmName || prod.sellerId?.name || 'Partner Organic Orchard',
         farmLocation: fp?.farmAddress ? `${fp.farmAddress.city}, ${fp.farmAddress.state}` : 'Direct Farm Source',
         farmerVerified: fp?.verificationStatus === 'approved',
@@ -214,9 +216,8 @@ router.get('/products/:id', async (req, res, next) => {
         ? new Date(prod.harvestDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })
         : 'Daily Morning Harvest',
       nutrition: buildNutritionInfo(prod),
-      images: prod.images?.length > 0
-        ? prod.images.map((img) => img.url)
-        : ['https://images.unsplash.com/photo-1619566636858-adf3ef46400b?w=800&q=80'],
+      gallery: buildProductGallery(prod),
+      images: buildProductGallery(prod).map((g) => g.detail),
       farm: {
         farmName: farmerProfile?.farmName || prod.sellerId?.name || 'Partner Organic Orchard',
         farmerName: prod.sellerId?.name || 'Accredited Grower',
