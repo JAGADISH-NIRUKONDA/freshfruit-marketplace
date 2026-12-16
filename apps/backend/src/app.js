@@ -10,6 +10,7 @@ import deliveryRoutes from './modules/delivery/delivery.routes.js';
 import { getDBStatus } from './config/database.js';
 import { notFoundHandler, errorHandler } from './middleware/error.middleware.js';
 import { requestIdMiddleware } from './middleware/requestId.middleware.js';
+import { createCorsOriginValidator } from './config/cors.js';
 import { successResponse } from './utils/response.js';
 
 const app = express();
@@ -19,21 +20,9 @@ app.use(helmet());
 app.use(requestIdMiddleware);
 
 // CORS configuration
-const allowedOrigins = [
-  process.env.CLIENT_URL || 'http://localhost:5173',
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-];
-
 app.use(
   cors({
-    origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps, curl, Postman)
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(null, true); // Permissive in development
-    },
+    origin: createCorsOriginValidator(),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
