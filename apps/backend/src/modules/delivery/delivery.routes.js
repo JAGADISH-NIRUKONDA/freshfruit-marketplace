@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { DeliveryPartner } from './deliveryPartner.model.js';
+import { DeliveryAssignment } from '../admin/models/delivery.model.js';
 import { User } from '../auth/user.model.js';
 import { authenticate, authorize } from '../../middleware/auth.middleware.js';
 import { AppError, successResponse } from '../../utils/response.js';
@@ -147,6 +148,34 @@ router.patch(
           user: updatedUser.toJSON(),
           deliveryPartner: updatedPartner.toJSON(),
         },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.get(
+  '/stats/today-completed',
+  authenticate,
+  authorize('delivery_partner'),
+  async (req, res, next) => {
+    try {
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      const endOfToday = new Date();
+      endOfToday.setHours(23, 59, 59, 999);
+
+      const count = await DeliveryAssignment.countDocuments({
+        partnerId: req.user._id,
+        status: 'delivered',
+        deliveredAt: { $gte: startOfToday, $lte: endOfToday },
+      });
+
+      return successResponse(res, {
+        statusCode: 200,
+        message: "Today's completed deliveries retrieved successfully",
+        data: { todayCompletedDeliveries: count },
       });
     } catch (error) {
       next(error);

@@ -186,4 +186,10 @@ export const deliveryApi = {
     const res = await axios.patch(`${API_BASE}/delivery/profile`, payload, getAuthHeaders());
     return res.data;
   },
+
+  // Get today's completed deliveries count for the authenticated partner
+  getTodayCompletedDeliveries: async () => {
+    const res = await axios.get(`${API_BASE}/delivery/stats/today-completed`, getAuthHeaders());
+    return res.data?.data?.todayCompletedDeliveries ?? 0;
+  },
 };

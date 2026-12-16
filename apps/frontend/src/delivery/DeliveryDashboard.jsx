@@ -37,17 +37,30 @@ export default function DeliveryDashboard({ deliveryUser, onLogout, onExitToMark
   const [profileErrors, setProfileErrors] = useState({});
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMessage, setProfileMessage] = useState(null);
+  const [todayCompletedCount, setTodayCompletedCount] = useState(0);
+  const [todayCompletedLoading, setTodayCompletedLoading] = useState(true);
+  const [todayCompletedError, setTodayCompletedError] = useState('');
 
   useEffect(() => {
     const fetchDashboard = async () => {
       setLoading(true);
-      const [data, available, profile] = await Promise.all([
+      setTodayCompletedLoading(true);
+      setTodayCompletedError('');
+      const [data, available, profile, todayCompleted] = await Promise.all([
         deliveryApi.getDashboard(),
         deliveryApi.getAvailability().catch(() => false),
         deliveryApi.getProfile().catch(() => null),
+        deliveryApi.getTodayCompletedDeliveries().catch((err) => {
+          setTodayCompletedError(
+            err?.response?.data?.message || "Unable to load today's completed deliveries."
+          );
+          return 0;
+        }),
       ]);
       setDashboardData(data);
       setIsOnline(Boolean(available));
+      setTodayCompletedCount(Number(todayCompleted) || 0);
+      setTodayCompletedLoading(false);
       if (profile) {
         setProfileData(profile);
       }
@@ -352,6 +365,29 @@ export default function DeliveryDashboard({ deliveryUser, onLogout, onExitToMark
             {availabilityMessage.text}
           </div>
         )}
+
+        {/* Today's Completed Deliveries Counter Card */}
+        <div className="bg-white rounded-2xl border border-emerald-900/10 p-4 sm:p-5 shadow-sm flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-100 text-[#075B43] flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                Today&apos;s Completed Deliveries
+              </p>
+              {todayCompletedLoading ? (
+                <p className="text-sm font-semibold text-gray-400 mt-0.5">Loading...</p>
+              ) : todayCompletedError ? (
+                <p className="text-xs font-semibold text-red-600 mt-0.5">{todayCompletedError}</p>
+              ) : (
+                <p className="text-2xl font-extrabold text-[#075B43] mt-0.5">
+                  {todayCompletedCount}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
 
         {/* 1. TOP KPI CARDS matching collage exactly */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
