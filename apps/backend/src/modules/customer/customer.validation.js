@@ -165,3 +165,12 @@ export const checkoutOrderSchema = z.object({
   couponCode: z.string().trim().max(40).optional().default(''),
   notes: z.string().trim().max(300).optional().default(''),
 });
+
+export const cancelOrderSchema = z.object({
+  reason: z
+    .string({ required_error: 'Cancellation reason is required' })
+    .trim()
+    .min(3, 'Please provide a cancellation reason (min 3 characters)')
+    .max(300, 'Reason cannot exceed 300 characters'),
+  note: z.string().trim().max(300).optional().default(''),
+});
