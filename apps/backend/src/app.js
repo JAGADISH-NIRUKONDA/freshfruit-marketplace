@@ -8,12 +8,14 @@ import customerRoutes from './modules/customer/customer.routes.js';
 import marketplaceRoutes from './modules/marketplace/marketplace.routes.js';
 import { getDBStatus } from './config/database.js';
 import { notFoundHandler, errorHandler } from './middleware/error.middleware.js';
+import { requestIdMiddleware } from './middleware/requestId.middleware.js';
 import { successResponse } from './utils/response.js';
 
 const app = express();
 
 // Security middleware
 app.use(helmet());
+app.use(requestIdMiddleware);
 
 // CORS configuration
 const allowedOrigins = [
