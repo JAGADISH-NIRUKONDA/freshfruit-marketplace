@@ -12,6 +12,7 @@ import {
   resolveSortAndPagination,
   buildNutritionInfo,
   buildProductGallery,
+  rankRelatedProducts,
 } from './marketplace.search.js';
 
 const router = Router();
@@ -161,6 +162,101 @@ router.get('/products/suggestions', async (req, res, next) => {
     return successResponse(res, {
       message: 'Search suggestions retrieved',
       data: { suggestions },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * GET /api/v1/products/recommendations
+ * Top recommended active in-stock produce
+ */
+router.get('/products/recommendations', async (req, res, next) => {
+  try {
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 6, 1), 20);
+    const items = await Product.find({ status: 'active', availableQuantity: { $gt: 0 } })
+      .populate('categoryId', 'name slug')
+      .sort({ rating: -1, totalSold: -1 })
+      .limit(limit)
+      .lean();
+
+    const recommendations = items.map((prod) => {
+      const gallery = buildProductGallery(prod);
+      return {
+        id: prod._id,
+        _id: prod._id,
+        name: prod.name,
+        price: prod.price,
+        discountPrice: prod.discountPrice || prod.price,
+        unit: prod.unit || '1 kg',
+        category: prod.categoryId?.slug || 'fruits',
+        categoryName: prod.categoryId?.name || 'Fresh Fruits',
+        rating: prod.rating || 4.8,
+        inStock: prod.availableQuantity,
+        isOrganic: prod.isOrganic ?? true,
+        image: gallery[0].card,
+        gallery,
+      };
+    });
+
+    return successResponse(res, {
+      message: 'Product recommendations retrieved',
+      data: { recommendations },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * GET /api/v1/products/:id/related
+ * Related products ranked by category, tags, and price similarity
+ */
+router.get('/products/:id/related', async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!id.match(/^[0-9a-fA-F]{24}$/)) {
+      return errorResponse(res, { statusCode: 400, message: 'Invalid product ID format' });
+    }
+    const target = await Product.findById(id).lean();
+    if (!target) {
+      return errorResponse(res, { statusCode: 404, message: 'Product not found' });
+    }
+
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 4, 1), 12);
+    const candidates = await Product.find({
+      status: 'active',
+      _id: { $ne: target._id },
+      availableQuantity: { $gt: 0 },
+    })
+      .populate('categoryId', 'name slug')
+      .sort({ rating: -1, totalSold: -1 })
+      .limit(24)
+      .lean();
+
+    const ranked = rankRelatedProducts(target, candidates, limit).map((prod) => {
+      const gallery = buildProductGallery(prod);
+      return {
+        id: prod._id,
+        _id: prod._id,
+        name: prod.name,
+        price: prod.price,
+        discountPrice: prod.discountPrice || prod.price,
+        unit: prod.unit || '1 kg',
+        category: prod.categoryId?.slug || 'fruits',
+        categoryName: prod.categoryId?.name || 'Fresh Fruits',
+        rating: prod.rating || 4.8,
+        inStock: prod.availableQuantity,
+        isOrganic: prod.isOrganic ?? true,
+        image: gallery[0].card,
+        gallery,
+      };
+    });
+
+    return successResponse(res, {
+      message: 'Related products retrieved',
+      data: { related: ranked },
     });
   } catch (error) {
     next(error);

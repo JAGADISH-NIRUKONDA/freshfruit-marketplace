@@ -49,6 +49,20 @@ export const marketplaceApi = {
     return json.data?.product || null;
   },
 
+  async getRelatedProducts(id, limit = 4) {
+    const res = await fetch(`${API_BASE}/products/${id}/related?limit=${limit}`);
+    if (!res.ok) return [];
+    const json = await res.json();
+    return json.data?.related || [];
+  },
+
+  async getRecommendedProducts(limit = 6) {
+    const res = await fetch(`${API_BASE}/products/recommendations?limit=${limit}`);
+    if (!res.ok) return [];
+    const json = await res.json();
+    return json.data?.recommendations || [];
+  },
+
   // Live Search Suggestions
   async getSearchSuggestions(q) {
     if (!q || !q.trim()) return [];
