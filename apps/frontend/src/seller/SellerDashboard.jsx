@@ -37,6 +37,8 @@ import DashboardLayout from '../components/dashboard/DashboardLayout';
 import StatCard from '../components/dashboard/StatCard';
 import OrderStatusBadge from '../components/dashboard/OrderStatusBadge';
 import DataTable from '../components/dashboard/DataTable';
+import ProfileFields from './ProfileFields';
+import SellerOnboarding from './SellerOnboarding';
 import { sellerApi } from '../services/sellerApi';
 
 const SALES_DATA = [
@@ -281,7 +283,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
           .map((item) => item.trim())
           .filter(Boolean),
       });
-      setProfile(updated.profile);
+      setProfile(prev => ({ ...updated.profile, onboarding: prev.onboarding }));
       setOwner(updated.user);
       setEditing(false);
       showToast('Seller profile saved successfully!');
@@ -314,6 +316,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
     { id: 'inventory', label: 'Inventory', icon: Boxes },
     { id: 'earnings', label: 'Earnings', icon: IndianRupee },
     { id: 'reviews', label: 'Reviews', icon: Star },
+    { id: 'onboarding', label: 'Onboarding', icon: User },
     { id: 'profile', label: 'Profile', icon: User },
   ];
 
@@ -760,6 +763,17 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
         {/* ========================================================= */}
         {/* TAB 4: PROFILE SETTINGS                                   */}
         {/* ========================================================= */}
+        {activeTab === 'onboarding' && (
+          loading ? <p>Loading application...</p> : !profile ? (
+            <button onClick={loadDashboardData}>Could not load application. Retry</button>
+          ) : (
+            <SellerOnboarding
+              fields={profileFields}
+              saved={profile.onboarding}
+              onSave={(onboarding) => setProfile(prev => ({ ...prev, onboarding }))}
+            />
+          )
+        )}
         {activeTab === 'profile' && (
           <div className="bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-xs max-w-2xl">
             <h3 className="text-base font-black text-stone-900 tracking-tight mb-1">
@@ -777,36 +791,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
             ) : (
               <form key={String(editing)} onSubmit={handleSaveProfile} className="mt-5 text-sm">
                 <fieldset disabled={saving} className="grid gap-4 sm:grid-cols-2">
-                  {profileFields.map(([name, label, value, type = 'text']) => {
-                    const Field = type === 'textarea' ? 'textarea' : 'input';
-                    return (
-                      <div
-                        key={name}
-                        className={['bio', 'certifications'].includes(name) ? 'sm:col-span-2' : ''}
-                      >
-                        <label
-                          htmlFor={name}
-                          className="block text-xs font-bold text-stone-600 mb-1"
-                        >
-                          {label}
-                        </label>
-                        {editing ? (
-                          <Field
-                            id={name}
-                            name={name}
-                            type={Field === 'input' ? type : undefined}
-                            defaultValue={value || ''}
-                            required={name !== 'certifications'}
-                            className="w-full rounded-xl border border-stone-300 p-2 focus:outline-green-600"
-                          />
-                        ) : (
-                          <p className="whitespace-pre-wrap break-words">
-                            {value || 'Not provided'}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
+                  <ProfileFields fields={profileFields} editing={editing} />
                 </fieldset>
                 {profileError && (
                   <p role="alert" className="mt-4 text-red-700">

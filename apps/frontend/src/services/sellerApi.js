@@ -30,6 +30,17 @@ export const sellerApi = {
     return json.data;
   },
 
+  async saveOnboarding(data, submit = false) {
+    const res = await fetch(`${API_BASE}/seller/onboarding${submit ? '/submit' : ''}`, {
+      method: submit ? 'POST' : 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Could not save onboarding');
+    return json.data;
+  },
+
   // 2. Dashboard KPIs & Metrics
   async getStats() {
     const res = await fetch(`${API_BASE}/seller/stats`, {

@@ -25,6 +25,15 @@ export const updateProfile = async (req, res, next) => {
   }
 };
 
+export const saveOnboarding = (submit) => async (req, res, next) => {
+  try {
+    const data = await sellerService.saveOnboarding(req.user._id, req.body, submit);
+    return successResponse(res, { message: submit ? 'Application submitted' : 'Draft saved', data });
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const getStats = async (req, res, next) => {
   try {
     const data = await sellerService.getSellerStats(req.user._id);

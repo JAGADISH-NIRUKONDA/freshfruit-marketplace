@@ -16,24 +16,14 @@ export const getSellerProfile = async (sellerUserId) => {
     throw new AppError('Seller account not found', 404);
   }
 
-  let profile = await FarmerProfile.findOne({ userId: sellerUserId }).lean();
+  const filter = { userId: sellerUserId };
+  let profile = await FarmerProfile.findOne(filter).select('+onboarding').lean();
   if (!profile) {
-    // Automatically initialize default profile for new or existing seller without profile
-    profile = await FarmerProfile.create({
-      userId: sellerUserId,
-      farmName: `${user.name}'s Organic Farm`,
-      bio: 'Cultivating wholesome organic harvest with sustainable practices.',
-      farmAddress: {
-        city: 'Nashik',
-        state: 'Maharashtra',
-        country: 'India',
-      },
-      verificationStatus: 'approved',
-      certifications: ['PGS-India Organic Certified'],
-      rating: 5.0,
-      totalReviews: 12,
-    });
-    profile = profile.toObject();
+    profile = await FarmerProfile.findOneAndUpdate(
+      filter,
+      { $setOnInsert: { farmName: user.name } },
+      { upsert: true, new: true }
+    ).select('+onboarding').lean();
   }
 
   return {
@@ -52,7 +42,13 @@ export const getSellerProfile = async (sellerUserId) => {
 };
 
 const shortText = z.string().trim().min(2).max(100);
-const profileUpdate = z
+const addressFields = {
+  street: z.string().trim().min(2).max(250),
+  city: shortText,
+  state: shortText,
+  pincode: z.string().trim().regex(/^[1-9]\d{5}$/, 'Enter a valid PIN code'),
+};
+const profileFields = z
   .object({
     name: shortText,
     farmName: shortText,
@@ -64,22 +60,47 @@ const profileUpdate = z
     bio: z.string().trim().max(1000),
     certifications: z.array(z.string().trim().min(1).max(100)).max(20),
     farmAddress: z
-      .object({
-        street: z.string().trim().min(2).max(250),
-        city: shortText,
-        state: shortText,
-        pincode: z
-          .string()
-          .trim()
-          .regex(/^[1-9]\d{5}$/, 'Enter a valid PIN code'),
-      })
+      .object(addressFields)
       .partial()
       .strict()
       .refine((address) => Object.keys(address).length > 0),
-  })
-  .partial()
+  });
+const profileUpdate = profileFields.partial()
   .strict()
   .refine((data) => Object.keys(data).length > 0, 'No profile changes supplied');
+
+const personal = profileFields.pick({ name: true, email: true, phone: true });
+const application = personal.extend({
+  ...addressFields,
+  farmName: shortText,
+  bio: profileFields.shape.bio.min(1),
+}).strict();
+const draft = z.object(Object.fromEntries(
+  Object.keys(application.shape).map(key => [key, z.string().max(1000)])
+)).partial().strict();
+
+export const saveOnboarding = async (userId, body, submit = false) => {
+  const schema = z.object({
+    step: submit ? z.literal(3) : z.number().int().min(1).max(3),
+    details: submit || body?.step === 3 ? application :
+      body?.step === 2 ? draft.extend(personal.shape) : draft,
+  }).strict();
+  const result = schema.safeParse(body);
+  if (!result.success) {
+    const { path, message } = result.error.issues[0];
+    throw new AppError([path.join('.'), message].filter(Boolean).join(': '), 400);
+  }
+  const onboarding = submit
+    ? { ...result.data, status: 'PENDING', submittedAt: new Date() }
+    : { ...result.data, status: 'DRAFT' };
+  const profile = await FarmerProfile.findOneAndUpdate(
+    { userId, 'onboarding.submittedAt': { $exists: false } },
+    { $set: { onboarding } },
+    { new: true, runValidators: true }
+  ).select('+onboarding').lean();
+  if (!profile) throw new AppError('Reload your profile to check submission status', 409);
+  return profile.onboarding;
+};
 
 export const updateSellerProfile = async (sellerUserId, body) => {
   const result = profileUpdate.safeParse(body);

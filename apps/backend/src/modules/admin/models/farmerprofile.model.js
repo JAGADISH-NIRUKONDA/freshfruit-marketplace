@@ -31,6 +31,15 @@ const farmerProfileSchema = new mongoose.Schema(
       default: '',
     },
     certifications: [String],
+    onboarding: {
+      type: new mongoose.Schema({
+        step: { type: Number, min: 1, max: 3 },
+        status: { type: String, enum: ['DRAFT', 'PENDING'] },
+        details: { type: Map, of: String },
+        submittedAt: Date,
+      }, { _id: false }),
+      select: false,
+    },
     verificationStatus: {
       type: String,
       enum: ['pending', 'under_review', 'approved', 'rejected', 'suspended'],
