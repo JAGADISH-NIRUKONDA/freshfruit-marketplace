@@ -33,12 +33,14 @@ export default function ProductDetailsModal({
   isWishlisted,
   onToggleWishlist,
   onOpenFarmerStorefront,
+  onSelectProduct,
 }) {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [isZoomed, setIsZoomed] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [isAddedRecently, setIsAddedRecently] = useState(false);
   const [detailedProduct, setDetailedProduct] = useState(product);
+  const [relatedProducts, setRelatedProducts] = useState([]);
   const [loadingDetails, setLoadingDetails] = useState(false);
 
   useEffect(() => {
@@ -63,12 +65,17 @@ export default function ProductDetailsModal({
               }));
             }
           })
-          .catch(() => {
-            // Keep existing product if detailed fetch fails
-          })
+          .catch(() => {})
           .finally(() => {
             setLoadingDetails(false);
           });
+
+        marketplaceApi
+          .getRelatedProducts(productId, 4)
+          .then(setRelatedProducts)
+          .catch(() => setRelatedProducts([]));
+      } else {
+        setRelatedProducts([]);
       }
     }
   }, [product]);
@@ -502,6 +509,44 @@ export default function ProductDetailsModal({
             </div>
           </div>
         </div>
+
+        {relatedProducts.length > 0 && (
+          <div className="px-6 sm:px-8 pb-6 pt-4 border-t border-stone-200/80 space-y-3">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-black uppercase tracking-wider text-stone-700">
+                Related Fresh Picks & Recommendations
+              </h4>
+              <span className="text-[11px] text-stone-400 font-semibold">Pairs well with your basket</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {relatedProducts.map((rel) => (
+                <div
+                  key={rel.id || rel._id}
+                  onClick={() => {
+                    if (onSelectProduct) onSelectProduct(rel);
+                    else setDetailedProduct(rel);
+                  }}
+                  className="p-2.5 rounded-2xl border border-stone-200 hover:border-emerald-300 bg-[#F6FAF7] cursor-pointer transition space-y-1.5"
+                >
+                  <img
+                    src={getOptimizedImageUrl(rel.image, 320, 75)}
+                    alt={rel.name}
+                    loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.src = FALLBACK_PRODUCE_IMAGE;
+                    }}
+                    className="w-full h-24 object-cover rounded-xl"
+                  />
+                  <p className="text-xs font-bold text-stone-900 line-clamp-1">{rel.name}</p>
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-black text-[#0a3d24]">₹{rel.discountPrice || rel.price}</span>
+                    <span className="text-amber-500 font-bold">★ {rel.rating || 4.8}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </motion.div>
     </div>
   );

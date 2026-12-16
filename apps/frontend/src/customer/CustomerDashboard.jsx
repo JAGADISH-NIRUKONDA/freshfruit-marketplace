@@ -574,6 +574,7 @@ export default function CustomerDashboard({
         product={selectedProduct}
         isOpen={Boolean(selectedProduct)}
         onClose={() => setSelectedProduct(null)}
+        onSelectProduct={(nextProd) => setSelectedProduct(nextProd)}
         onAddToCart={(prod) => {
           if (onAddToCart) onAddToCart(prod);
         }}

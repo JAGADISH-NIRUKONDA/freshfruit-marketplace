@@ -249,3 +249,37 @@ export function buildProductGallery(prod = {}) {
         },
       ];
 }
+
+export function scoreRelatedProduct(target = {}, candidate = {}) {
+  let score = 0;
+  const targetCat = target.categoryId?._id?.toString() || target.categoryId?.toString();
+  const candCat = candidate.categoryId?._id?.toString() || candidate.categoryId?.toString();
+  if (targetCat && candCat && targetCat === candCat) score += 5;
+
+  const targetTags = new Set((target.tags || []).map((t) => String(t).toLowerCase()));
+  const candTags = (candidate.tags || []).map((t) => String(t).toLowerCase());
+  for (const t of candTags) {
+    if (targetTags.has(t)) score += 2;
+  }
+
+  if (Boolean(target.isOrganic) === Boolean(candidate.isOrganic)) score += 1;
+
+  const tPrice = Number(target.price) || 0;
+  const cPrice = Number(candidate.price) || 0;
+  if (tPrice > 0 && cPrice > 0 && Math.abs(tPrice - cPrice) / tPrice <= 0.4) {
+    score += 1;
+  }
+
+  score += Math.min(Number(candidate.rating) || 0, 5) * 0.2;
+  return Number(score.toFixed(2));
+}
+
+export function rankRelatedProducts(target, candidates = [], limit = 4) {
+  const targetId = (target?._id || target?.id || '').toString();
+  return candidates
+    .filter((c) => (c._id || c.id || '').toString() !== targetId)
+    .map((c) => ({ product: c, score: scoreRelatedProduct(target, c) }))
+    .sort((a, b) => b.score - a.score || (b.product.rating || 0) - (a.product.rating || 0))
+    .slice(0, Math.max(1, limit))
+    .map((entry) => entry.product);
+}
