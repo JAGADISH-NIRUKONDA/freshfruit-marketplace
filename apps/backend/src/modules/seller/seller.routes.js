@@ -10,6 +10,8 @@ router.use(authenticate, authorize('seller', 'admin'));
 // 1. Seller Profile
 router.get('/profile', sellerController.getProfile);
 router.put('/profile', sellerController.updateProfile);
+router.put('/onboarding', authorize('seller'), sellerController.saveOnboarding(false));
+router.post('/onboarding/submit', authorize('seller'), sellerController.saveOnboarding(true));
 
 // 2. Dashboard KPIs & Metrics
 router.get('/stats', sellerController.getStats);
