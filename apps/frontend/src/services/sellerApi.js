@@ -191,15 +191,32 @@ export const sellerApi = {
   },
 
   // 4. Quick Inventory / Stock Adjustment
-  async adjustInventory(id, { availableQuantity, delta }) {
+  async adjustInventory(id, { availableQuantity, delta, updatedAt }) {
     const res = await fetch(`${API_BASE}/seller/inventory/${id}/adjust`, {
       method: 'PATCH',
       headers: getAuthHeaders(),
-      body: JSON.stringify({ availableQuantity, delta }),
+      body: JSON.stringify({ availableQuantity, delta, updatedAt }),
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.message || 'Failed to adjust inventory');
     return json.data?.product;
+  },
+
+  async getInventory({ category = 'all', search = '', status = 'all', stockFilter, sort = 'updated_desc', page = 1 } = {}) {
+    const params = new URLSearchParams();
+    params.set('page', page);
+    if (stockFilter) params.set('stockFilter', stockFilter);
+    if (category && category !== 'all') params.append('category', category);
+    if (search) params.append('search', search);
+    if (status && status !== 'all') params.append('status', status);
+    if (sort) params.append('sort', sort);
+
+    const res = await fetch(`${API_BASE}/seller/inventory?${params.toString()}`, {
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch inventory');
+    return json.data || { products: [], total: 0 };
   },
 
   // Categories helper

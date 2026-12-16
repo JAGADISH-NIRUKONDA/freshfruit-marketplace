@@ -1,5 +1,5 @@
 import ProductNutrition from './ProductNutrition';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   X,
   Star,
@@ -21,11 +21,13 @@ import {
   ChevronLeft,
   ChevronRight,
   ZoomIn,
+  RefreshCw,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { marketplaceApi } from '../services/marketplaceApi';
 import { FALLBACK_PRODUCE_IMAGE, getImageSrcSet, getOptimizedImageUrl } from '../utils/imageOptimizer';
 import { recordRecentlyViewed } from '../utils/recentlyViewed';
+import { useProductStockPolling } from '../hooks/useStockPolling';
 
 export default function ProductDetailsModal({
   product,
@@ -82,6 +84,16 @@ export default function ProductDetailsModal({
       }
     }
   }, [product]);
+
+  // Lightweight stock polling for real-time updates while modal is open
+  const productId = product?.id || product?._id;
+  const { refreshNow: refreshProductStock } = useProductStockPolling(productId, (updatedProduct) => {
+    setDetailedProduct((prev) => ({
+      ...prev,
+      inStock: updatedProduct.inStock,
+      availableQuantity: updatedProduct.availableQuantity,
+    }));
+  }, { intervalMs: 30000, enabled: isOpen && !!productId });
 
   if (!isOpen || !detailedProduct) return null;
 
@@ -145,6 +157,17 @@ export default function ProductDetailsModal({
           title="Close Details"
         >
           <X className="w-5 h-5" />
+        </button>
+
+        {/* Refresh Stock Button */}
+        <button
+          type="button"
+          onClick={refreshProductStock}
+          disabled={loadingDetails}
+          className="absolute top-4 right-16 z-20 w-9 h-9 rounded-full bg-white/90 hover:bg-stone-100 text-stone-600 flex items-center justify-center shadow-md border border-stone-200 transition cursor-pointer"
+          title="Refresh stock"
+        >
+          <RefreshCw className={`w-5 h-5 ${loadingDetails ? 'animate-spin' : ''}`} />
         </button>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 p-6 sm:p-8">
