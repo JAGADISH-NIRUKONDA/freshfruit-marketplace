@@ -66,3 +66,17 @@ export const getMe = async (req, res, next) => {
   }
 };
 
+export const getAuthStatus = (req, res) => {
+  return successResponse(res, {
+    statusCode: HTTP_STATUS.OK,
+    message: 'Authenticated',
+    data: {
+      authenticated: true,
+      user: {
+        id: req.user._id,
+        role: req.user.role,
+      },
+    },
+  });
+};
+
