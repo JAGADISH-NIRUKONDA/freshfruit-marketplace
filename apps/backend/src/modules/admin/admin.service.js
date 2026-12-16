@@ -16,6 +16,7 @@ import {
   PlatformSettings,
 } from './models/platform.model.js';
 import { AppError } from '../../utils/response.js';
+import { escapeRegex } from '../../utils/regex.js';
 
 // Helper to log audit actions
 export const logAudit = async ({ adminId, adminEmail, action, entityType, entityId, details }) => {
@@ -204,11 +205,12 @@ export const getUsers = async ({ role, search, status, page = 1, limit = 15 }) =
   if (role && role !== 'all') query.role = role;
   if (status === 'active') query.isActive = true;
   if (status === 'inactive') query.isActive = false;
-  if (search) {
+  const safeSearch = escapeRegex(search);
+  if (safeSearch) {
     query.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { email: { $regex: search, $options: 'i' } },
-      { phone: { $regex: search, $options: 'i' } },
+      { name: { $regex: safeSearch, $options: 'i' } },
+      { email: { $regex: safeSearch, $options: 'i' } },
+      { phone: { $regex: safeSearch, $options: 'i' } },
     ];
   }
 
@@ -272,11 +274,12 @@ export const updateUserRole = async (userId, newRole, adminUser) => {
 export const getSellers = async ({ status, search, page = 1, limit = 15 }) => {
   const query = {};
   if (status && status !== 'all') query.verificationStatus = status;
-  if (search) {
+  const safeSearch = escapeRegex(search);
+  if (safeSearch) {
     query.$or = [
-      { farmName: { $regex: search, $options: 'i' } },
-      { 'farmAddress.city': { $regex: search, $options: 'i' } },
-      { 'farmAddress.state': { $regex: search, $options: 'i' } },
+      { farmName: { $regex: safeSearch, $options: 'i' } },
+      { 'farmAddress.city': { $regex: safeSearch, $options: 'i' } },
+      { 'farmAddress.state': { $regex: safeSearch, $options: 'i' } },
     ];
   }
 
@@ -531,11 +534,12 @@ export const getOrders = async ({ status, paymentStatus, search, page = 1, limit
   const query = {};
   if (status && status !== 'all') query.status = status;
   if (paymentStatus && paymentStatus !== 'all') query.paymentStatus = paymentStatus;
-  if (search) {
+  const safeSearch = escapeRegex(search);
+  if (safeSearch) {
     query.$or = [
-      { orderNumber: { $regex: search, $options: 'i' } },
-      { 'deliveryAddress.recipientName': { $regex: search, $options: 'i' } },
-      { 'deliveryAddress.city': { $regex: search, $options: 'i' } },
+      { orderNumber: { $regex: safeSearch, $options: 'i' } },
+      { 'deliveryAddress.recipientName': { $regex: safeSearch, $options: 'i' } },
+      { 'deliveryAddress.city': { $regex: safeSearch, $options: 'i' } },
     ];
   }
 
