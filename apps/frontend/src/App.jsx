@@ -318,6 +318,21 @@ export default function App() {
     localStorage.setItem('freshfruit_wishlist', JSON.stringify(wishlist));
   }, [wishlist]);
 
+  useEffect(() => {
+    const token = localStorage.getItem('freshfruit_jwt');
+    if (!token || currentUser?.role !== 'customer') return;
+    const objectIds = wishlist.filter((id) => /^[0-9a-fA-F]{24}$/.test(String(id)));
+    const action =
+      objectIds.length > 0 ? customerApi.syncWishlist(objectIds) : customerApi.getWishlist();
+    action
+      .then((res) => {
+        if (Array.isArray(res?.items) && res.items.length > 0) {
+          setWishlist(res.items.map((w) => (w.productId || w._id).toString()));
+        }
+      })
+      .catch(() => {});
+  }, [currentUser?.id, currentUser?._id, currentUser?.role]);
+
   // Real-time Backend Health Monitor
   const [backendHealth, setBackendHealth] = useState({
     status: 'checking',
@@ -529,6 +544,9 @@ export default function App() {
         return [...prev, id];
       }
     });
+    if (currentUser?.role === 'customer' && /^[0-9a-fA-F]{24}$/.test(String(id))) {
+      customerApi.toggleWishlist(id).catch(() => {});
+    }
   };
 
   const handleLogout = () => {

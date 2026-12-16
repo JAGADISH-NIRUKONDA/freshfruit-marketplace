@@ -523,6 +523,13 @@ export default function CustomerDashboard({
               onMoveToCart={(product) => {
                 if (onAddToCart) onAddToCart(product);
               }}
+              onOpenProductDetails={(prod) => setSelectedProduct(prod)}
+              onWishlistChanged={(removedId, clearedAll) => {
+                if (!clearedAll && removedId && onToggleWishlist && wishlist.includes(removedId)) {
+                  onToggleWishlist(removedId);
+                }
+                refreshStats();
+              }}
               onNavigateTab={(tab) => setActiveTab(tab)}
             />
           )}

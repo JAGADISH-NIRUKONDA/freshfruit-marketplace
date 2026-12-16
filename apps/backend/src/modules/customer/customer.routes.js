@@ -28,7 +28,9 @@ router.delete('/cart', customerController.clearCart);
 
 // 4. Wishlist
 router.get('/wishlist', customerController.getWishlist);
+router.post('/wishlist/sync', customerController.syncWishlist);
 router.post('/wishlist/:productId', customerController.toggleWishlist);
+router.delete('/wishlist', customerController.clearWishlist);
 
 // 5. Addresses
 router.get('/addresses', customerController.getAddresses);
