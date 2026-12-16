@@ -150,6 +150,28 @@ export const customerController = {
     }
   },
 
+  async moveWishlistItemToCart(req, res, next) {
+    try {
+      const data = await customerService.moveWishlistItemToCart(
+        req.user._id,
+        req.params.productId,
+        req.body?.quantity
+      );
+      return successResponse(res, { statusCode: 200, message: 'Moved item to cart', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async moveAllWishlistToCart(req, res, next) {
+    try {
+      const data = await customerService.moveAllWishlistToCart(req.user._id);
+      return successResponse(res, { statusCode: 200, message: 'Moved in-stock wishlist items to cart', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   // Addresses
   async getAddresses(req, res, next) {
     try {

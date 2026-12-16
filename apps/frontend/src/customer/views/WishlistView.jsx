@@ -11,6 +11,8 @@ export default function WishlistView({
   const [wishlistItems, setWishlistItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [inStockOnly, setInStockOnly] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+  const [movingAll, setMovingAll] = useState(false);
 
   const fetchWishlist = async () => {
     setLoading(true);
@@ -48,6 +50,54 @@ export default function WishlistView({
     }
   };
 
+  const handleMoveSingleToCart = async (item) => {
+    const id = item.productId || item._id;
+    if (!item.inStock) {
+      setFeedback({ type: 'error', text: `${item.name} is currently out of stock.` });
+      return;
+    }
+    setFeedback(null);
+    try {
+      if (/^[0-9a-fA-F]{24}$/.test(String(id))) {
+        await customerApi.moveWishlistItemToCart(id, 1);
+      } else {
+        await customerApi.toggleWishlist(id).catch(() => {});
+      }
+      if (onMoveToCart) onMoveToCart(item);
+      setWishlistItems((prev) => prev.filter((w) => (w.productId || w._id) !== id));
+      if (onWishlistChanged) onWishlistChanged(id);
+      setFeedback({ type: 'success', text: `Moved ${item.name} to your cart.` });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message || 'Could not move item to cart.' });
+    }
+  };
+
+  const handleMoveAllToCart = async () => {
+    setMovingAll(true);
+    setFeedback(null);
+    try {
+      const res = await customerApi.moveAllWishlistToCart();
+      const inStockItems = wishlistItems.filter((i) => i.inStock);
+      inStockItems.forEach((item) => {
+        if (onMoveToCart) onMoveToCart(item);
+      });
+      if (res?.wishlist?.items) {
+        setWishlistItems(res.wishlist.items);
+      } else {
+        setWishlistItems((prev) => prev.filter((i) => !i.inStock));
+      }
+      if (onWishlistChanged) onWishlistChanged(null, false);
+      setFeedback({
+        type: 'success',
+        text: `Moved ${res?.movedCount ?? inStockItems.length} in-stock item(s) to your cart.`,
+      });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message || 'Failed to move wishlist items' });
+    } finally {
+      setMovingAll(false);
+    }
+  };
+
   const displayedItems = inStockOnly ? wishlistItems.filter((i) => i.inStock) : wishlistItems;
 
   return (
@@ -75,6 +125,17 @@ export default function WishlistView({
           >
             In Stock Only
           </button>
+          {wishlistItems.some((i) => i.inStock) && (
+            <button
+              type="button"
+              disabled={movingAll}
+              onClick={handleMoveAllToCart}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0a3d24] hover:bg-[#072c1a] text-white text-xs font-bold disabled:opacity-60 transition cursor-pointer"
+            >
+              <ShoppingCart className="w-3.5 h-3.5" />
+              <span>{movingAll ? 'Moving...' : 'Move All to Cart'}</span>
+            </button>
+          )}
           {wishlistItems.length > 0 && (
             <button
               type="button"
@@ -93,6 +154,18 @@ export default function WishlistView({
           </button>
         </div>
       </div>
+
+      {feedback && (
+        <div
+          className={`px-4 py-3 rounded-2xl text-xs font-bold ${
+            feedback.type === 'success'
+              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+              : 'bg-rose-50 text-rose-700 border border-rose-200'
+          }`}
+        >
+          {feedback.text}
+        </div>
+      )}
 
       {loading ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -181,14 +254,16 @@ export default function WishlistView({
                   </div>
 
                   <button
-                    onClick={() => {
-                      onMoveToCart && onMoveToCart(item);
-                      handleRemove(id);
-                    }}
-                    className="w-full py-2 rounded-xl bg-[#0a3d24] hover:bg-[#072c1a] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer"
+                    disabled={!item.inStock}
+                    onClick={() => handleMoveSingleToCart(item)}
+                    className={`w-full py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition shadow-xs ${
+                      item.inStock
+                        ? 'bg-[#0a3d24] hover:bg-[#072c1a] text-white cursor-pointer'
+                        : 'bg-stone-200 text-stone-500 cursor-not-allowed'
+                    }`}
                   >
                     <ShoppingCart className="w-3.5 h-3.5" />
-                    <span>Move to Cart</span>
+                    <span>{item.inStock ? 'Move to Cart' : 'Out of Stock'}</span>
                   </button>
                 </div>
               </div>
