@@ -14,6 +14,7 @@ router.get('/dashboard-stats', customerController.getDashboardStats);
 // 2. Orders & Tracking
 router.get('/orders', customerController.getOrders);
 router.get('/orders/:id', customerController.getOrderById);
+router.get('/orders/:id/tracking', customerController.getOrderTracking);
 router.post('/checkout/validate', customerController.validateCheckout);
 router.post('/checkout/delivery-fee', customerController.getDeliveryFeeQuote);
 router.post('/orders', customerController.createOrder);

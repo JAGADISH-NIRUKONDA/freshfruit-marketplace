@@ -31,6 +31,15 @@ export const customerController = {
     }
   },
 
+  async getOrderTracking(req, res, next) {
+    try {
+      const data = await customerService.getOrderTracking(req.user._id, req.params.id);
+      return successResponse(res, { statusCode: 200, message: 'Order tracking retrieved', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async validateCheckout(req, res, next) {
     try {
       const data = await customerService.validateCheckout(req.user._id, req.body || {});

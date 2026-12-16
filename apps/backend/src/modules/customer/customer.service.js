@@ -19,6 +19,7 @@ import { calculateCartTotals } from './cartPricing.js';
 import { calculateDeliveryFee } from './deliveryFee.js';
 import { runOrderTransaction } from './orderTransaction.js';
 import { buildOrderHistoryQuery } from './orderHistory.js';
+import { buildOrderTracking } from './orderTracking.js';
 import { Order } from '../admin/models/order.model.js';
 import { Product } from '../admin/models/product.model.js';
 import { Review, Coupon, SupportTicket, Notification, PlatformSettings } from '../admin/models/platform.model.js';
@@ -248,11 +249,24 @@ export const customerService = {
   },
 
   async getOrderById(customerId, orderId) {
-    const order = await Order.findOne({ _id: orderId, customerId }).lean();
-    if (!order) {
-      throw new Error('Order not found');
+    if (!mongoose.Types.ObjectId.isValid(String(orderId))) {
+      throw new AppError('Invalid order ID', 400);
     }
-    return order;
+    const order = await Order.findOne({ _id: orderId, customerId })
+      .populate('deliveryPartnerId', 'name phone')
+      .lean();
+    if (!order) {
+      throw new AppError('Order not found', 404);
+    }
+    return {
+      ...order,
+      tracking: buildOrderTracking(order),
+    };
+  },
+
+  async getOrderTracking(customerId, orderId) {
+    const order = await this.getOrderById(customerId, orderId);
+    return order.tracking;
   },
 
   async validateCheckout(customerId, data = {}) {
