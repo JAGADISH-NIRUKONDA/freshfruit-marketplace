@@ -43,6 +43,9 @@ export default function DeliveryDashboard({ deliveryUser, onLogout, onExitToMark
   const [todayEarnings, setTodayEarnings] = useState(0);
   const [todayEarningsLoading, setTodayEarningsLoading] = useState(true);
   const [todayEarningsError, setTodayEarningsError] = useState('');
+  const [pendingAssignmentsCount, setPendingAssignmentsCount] = useState(0);
+  const [pendingAssignmentsLoading, setPendingAssignmentsLoading] = useState(true);
+  const [pendingAssignmentsError, setPendingAssignmentsError] = useState('');
 
   useEffect(() => {
     const fetchDashboard = async () => {
@@ -51,7 +54,9 @@ export default function DeliveryDashboard({ deliveryUser, onLogout, onExitToMark
       setTodayCompletedError('');
       setTodayEarningsLoading(true);
       setTodayEarningsError('');
-      const [data, available, profile, todayCompleted, earnings] = await Promise.all([
+      setPendingAssignmentsLoading(true);
+      setPendingAssignmentsError('');
+      const [data, available, profile, todayCompleted, earnings, pendingCount] = await Promise.all([
         deliveryApi.getDashboard(),
         deliveryApi.getAvailability().catch(() => false),
         deliveryApi.getProfile().catch(() => null),
@@ -67,6 +72,12 @@ export default function DeliveryDashboard({ deliveryUser, onLogout, onExitToMark
           );
           return 0;
         }),
+        deliveryApi.getPendingAssignments().catch((err) => {
+          setPendingAssignmentsError(
+            err?.response?.data?.message || 'Unable to load pending assignments.'
+          );
+          return 0;
+        }),
       ]);
       setDashboardData(data);
       setIsOnline(Boolean(available));
@@ -74,6 +85,8 @@ export default function DeliveryDashboard({ deliveryUser, onLogout, onExitToMark
       setTodayCompletedLoading(false);
       setTodayEarnings(Number(earnings) || 0);
       setTodayEarningsLoading(false);
+      setPendingAssignmentsCount(Number(pendingCount) || 0);
+      setPendingAssignmentsLoading(false);
       if (profile) {
         setProfileData(profile);
       }
@@ -379,8 +392,8 @@ export default function DeliveryDashboard({ deliveryUser, onLogout, onExitToMark
           </div>
         )}
 
-        {/* Today's Completed Deliveries & Earnings Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Today's Completed Deliveries, Earnings & Pending Assignments Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-white rounded-2xl border border-emerald-900/10 p-4 sm:p-5 shadow-sm flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <div className="w-11 h-11 rounded-2xl bg-emerald-100 text-[#075B43] flex items-center justify-center shrink-0">
@@ -419,6 +432,30 @@ export default function DeliveryDashboard({ deliveryUser, onLogout, onExitToMark
                 ) : (
                   <p className="text-2xl font-extrabold text-[#075B43] mt-0.5">
                     ₹{todayEarnings.toLocaleString('en-IN')}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-emerald-900/10 p-4 sm:p-5 shadow-sm flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                <Clock className="w-6 h-6" />
+              </div>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Pending Assignments
+                </p>
+                {pendingAssignmentsLoading ? (
+                  <p className="text-sm font-semibold text-gray-400 mt-0.5">Loading...</p>
+                ) : pendingAssignmentsError ? (
+                  <p className="text-xs font-semibold text-red-600 mt-0.5">
+                    {pendingAssignmentsError}
+                  </p>
+                ) : (
+                  <p className="text-2xl font-extrabold text-[#075B43] mt-0.5">
+                    {pendingAssignmentsCount}
                   </p>
                 )}
               </div>

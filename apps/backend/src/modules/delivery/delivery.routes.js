@@ -216,4 +216,26 @@ router.get(
   }
 );
 
+router.get(
+  '/stats/pending-assignments',
+  authenticate,
+  authorize('delivery_partner'),
+  async (req, res, next) => {
+    try {
+      const count = await DeliveryAssignment.countDocuments({
+        partnerId: req.user._id,
+        status: 'assigned',
+      });
+
+      return successResponse(res, {
+        statusCode: 200,
+        message: 'Pending assignments count retrieved successfully',
+        data: { pendingAssignments: count },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 export default router;

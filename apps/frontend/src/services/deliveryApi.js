@@ -198,4 +198,10 @@ export const deliveryApi = {
     const res = await axios.get(`${API_BASE}/delivery/stats/today-earnings`, getAuthHeaders());
     return res.data?.data?.todayEarnings ?? 0;
   },
+
+  // Get pending assignments count for the authenticated partner
+  getPendingAssignments: async () => {
+    const res = await axios.get(`${API_BASE}/delivery/stats/pending-assignments`, getAuthHeaders());
+    return res.data?.data?.pendingAssignments ?? 0;
+  },
 };
