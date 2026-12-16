@@ -41,6 +41,9 @@ export default function ShopProductsView({
   const [maxPrice, setMaxPrice] = useState('');
   const [availability, setAvailability] = useState('all');
   const [sortBy, setSortBy] = useState('rating');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
+  const [paginationMeta, setPaginationMeta] = useState({ total: 0, totalPages: 1 });
   const [addedIds, setAddedIds] = useState([]);
 
   useEffect(() => {
@@ -78,6 +81,10 @@ export default function ShopProductsView({
   };
 
   useEffect(() => {
+    setPage(1);
+  }, [selectedCategory, debouncedSearch, sortBy, organicOnly, minRating, minPrice, maxPrice, availability, pageSize]);
+
+  useEffect(() => {
     async function loadShopData() {
       setLoading(true);
       try {
@@ -91,13 +98,18 @@ export default function ShopProductsView({
             minPrice,
             maxPrice,
             availability,
-            limit: 40,
+            page,
+            limit: pageSize,
           }),
           marketplaceApi.getCategories().catch(() => []),
         ]);
 
         const items = prodRes.products || prodRes || [];
         setProducts(items);
+        setPaginationMeta({
+          total: prodRes.total ?? items.length,
+          totalPages: Math.max(prodRes.totalPages || 1, 1),
+        });
 
         if (catRes && catRes.length > 0) {
           setCategories(catRes);
@@ -110,7 +122,7 @@ export default function ShopProductsView({
     }
 
     loadShopData();
-  }, [selectedCategory, debouncedSearch, sortBy, organicOnly, minRating, minPrice, maxPrice, availability]);
+  }, [selectedCategory, debouncedSearch, sortBy, organicOnly, minRating, minPrice, maxPrice, availability, page, pageSize]);
 
   const handleAdd = (product) => {
     onAddToCart(product);
@@ -271,9 +283,21 @@ export default function ShopProductsView({
               className="bg-[#f8faf8] border border-stone-200 rounded-xl px-3 py-2.5 text-xs font-bold text-stone-800 focus:outline-none focus:border-emerald-600 cursor-pointer"
             >
               <option value="rating">Highest Rated</option>
-              <option value="price_low">Price: Low to High</option>
-              <option value="price_high">Price: High to Low</option>
+              <option value="popular">Most Popular</option>
+              <option value="price_asc">Price: Low to High</option>
+              <option value="price_desc">Price: High to Low</option>
               <option value="newest">Recently Harvested</option>
+              <option value="name_asc">Name: A to Z</option>
+            </select>
+            <select
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value))}
+              aria-label="Items per page"
+              className="bg-[#f8faf8] border border-stone-200 rounded-xl px-2.5 py-2.5 text-xs font-bold text-stone-800 focus:outline-none focus:border-emerald-600 cursor-pointer"
+            >
+              <option value={12}>12 / page</option>
+              <option value={24}>24 / page</option>
+              <option value={36}>36 / page</option>
             </select>
           </div>
         </div>
@@ -555,6 +579,50 @@ export default function ShopProductsView({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Pagination Bar */}
+      {!loading && paginationMeta.total > 0 && (
+        <div className="bg-white rounded-2xl border border-stone-200/80 px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+          <p className="text-stone-500 font-semibold">
+            Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, paginationMeta.total)} of{' '}
+            <span className="text-stone-900 font-bold">{paginationMeta.total}</span> products
+          </p>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-3 py-1.5 rounded-xl border border-stone-200 font-bold text-stone-700 hover:bg-stone-50 disabled:opacity-40 cursor-pointer"
+            >
+              Prev
+            </button>
+            {Array.from({ length: paginationMeta.totalPages }, (_, i) => i + 1)
+              .slice(Math.max(0, page - 3), Math.min(paginationMeta.totalPages, page + 2))
+              .map((num) => (
+                <button
+                  key={num}
+                  type="button"
+                  onClick={() => setPage(num)}
+                  className={`w-8 h-8 rounded-xl font-bold cursor-pointer transition ${
+                    num === page
+                      ? 'bg-[#0a3d24] text-white'
+                      : 'border border-stone-200 text-stone-600 hover:bg-stone-50'
+                  }`}
+                >
+                  {num}
+                </button>
+              ))}
+            <button
+              type="button"
+              disabled={page >= paginationMeta.totalPages}
+              onClick={() => setPage((p) => Math.min(paginationMeta.totalPages, p + 1))}
+              className="px-3 py-1.5 rounded-xl border border-stone-200 font-bold text-stone-700 hover:bg-stone-50 disabled:opacity-40 cursor-pointer"
+            >
+              Next
+            </button>
+          </div>
         </div>
       )}
     </div>

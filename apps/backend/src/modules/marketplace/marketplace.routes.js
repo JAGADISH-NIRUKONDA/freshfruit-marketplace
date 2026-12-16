@@ -5,7 +5,12 @@ import { FarmerProfile } from '../admin/models/farmerprofile.model.js';
 import { Review } from '../admin/models/platform.model.js';
 import { User } from '../auth/user.model.js';
 import { successResponse, errorResponse } from '../../utils/response.js';
-import { buildProductSearchFilter, escapeRegex, resolveCategoryFilter } from './marketplace.search.js';
+import {
+  buildProductSearchFilter,
+  escapeRegex,
+  resolveCategoryFilter,
+  resolveSortAndPagination,
+} from './marketplace.search.js';
 
 const router = Router();
 
@@ -43,6 +48,8 @@ router.get('/products', async (req, res, next) => {
       inStock,
     });
 
+    const pagination = resolveSortAndPagination({ sort, page, limit });
+
     // Category filter by slug, organic flag, or ID
     const catResolved = await resolveCategoryFilter(category, Category);
     if (!catResolved.matched) {
@@ -50,32 +57,19 @@ router.get('/products', async (req, res, next) => {
         message: 'Active products retrieved successfully',
         data: {
           products: [],
-          total: 0,
-          page: Math.max(parseInt(page, 10) || 1, 1),
-          limit: Math.min(Math.max(parseInt(limit, 10) || 12, 1), 50),
-          totalPages: 0,
+          ...pagination.buildMeta(0),
         },
       });
     }
     Object.assign(filter, catResolved.filter);
 
-    let sortOption = { rating: -1, createdAt: -1 };
-    if (sort === 'price_asc') sortOption = { price: 1 };
-    if (sort === 'price_desc') sortOption = { price: -1 };
-    if (sort === 'newest') sortOption = { createdAt: -1 };
-    if (sort === 'popular') sortOption = { totalSold: -1 };
-
-    const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 12, 1), 50);
-    const parsedPage = Math.max(parseInt(page, 10) || 1, 1);
-    const skip = (parsedPage - 1) * parsedLimit;
-
     const [products, total] = await Promise.all([
       Product.find(filter)
         .populate('categoryId', 'name slug image')
         .populate('sellerId', 'name email phone')
-        .sort(sortOption)
-        .skip(skip)
-        .limit(parsedLimit)
+        .sort(pagination.sortOption)
+        .skip(pagination.skip)
+        .limit(pagination.limit)
         .lean(),
       Product.countDocuments(filter),
     ]);
@@ -123,10 +117,7 @@ router.get('/products', async (req, res, next) => {
       message: 'Active products retrieved successfully',
       data: {
         products: enrichedProducts,
-        total,
-        page: parsedPage,
-        limit: parsedLimit,
-        totalPages: Math.ceil(total / parsedLimit),
+        ...pagination.buildMeta(total),
       },
     });
   } catch (error) {
@@ -311,19 +302,17 @@ router.get('/categories/:slug/products', async (req, res, next) => {
       return errorResponse(res, { statusCode: 404, message: 'Category not found' });
     }
 
-    const { limit = 20, page = 1 } = req.query;
-    const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 12, 1), 50);
-    const parsedPage = Math.max(parseInt(page, 10) || 1, 1);
-    const skip = (parsedPage - 1) * parsedLimit;
+    const { limit = 20, page = 1, sort = 'rating' } = req.query;
+    const pagination = resolveSortAndPagination({ sort, page, limit });
     const filter = { status: 'active', ...catResolved.filter };
 
     const [products, total] = await Promise.all([
       Product.find(filter)
         .populate('categoryId', 'name slug image')
         .populate('sellerId', 'name')
-        .sort({ rating: -1, createdAt: -1 })
-        .skip(skip)
-        .limit(parsedLimit)
+        .sort(pagination.sortOption)
+        .skip(pagination.skip)
+        .limit(pagination.limit)
         .lean(),
       Product.countDocuments(filter),
     ]);
@@ -333,10 +322,7 @@ router.get('/categories/:slug/products', async (req, res, next) => {
       data: {
         category: catResolved.categoryDoc || { slug, name: slug === 'organic' ? 'Organic Produce' : 'All Produce' },
         products,
-        total,
-        page: parsedPage,
-        limit: parsedLimit,
-        totalPages: Math.ceil(total / parsedLimit),
+        ...pagination.buildMeta(total),
       },
     });
   } catch (error) {

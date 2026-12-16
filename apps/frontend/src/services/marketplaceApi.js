@@ -13,6 +13,7 @@ export const marketplaceApi = {
     category = 'all',
     search = '',
     sort = 'rating',
+    page = 1,
     limit = 24,
     organic,
     minRating,
@@ -25,6 +26,7 @@ export const marketplaceApi = {
     if (category && category !== 'all') params.append('category', category);
     if (search) params.append('search', search);
     if (sort) params.append('sort', sort);
+    if (page) params.append('page', page);
     if (limit) params.append('limit', limit);
     if (organic) params.append('organic', 'true');
     if (minRating) params.append('minRating', minRating);
