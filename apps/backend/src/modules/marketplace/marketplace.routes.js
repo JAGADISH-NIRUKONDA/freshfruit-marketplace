@@ -7,6 +7,7 @@ import { FarmerProfile } from '../admin/models/farmerprofile.model.js';
 import { Review } from '../admin/models/platform.model.js';
 import { User } from '../auth/user.model.js';
 import { successResponse, AppError } from '../../utils/response.js';
+import { subscribeNewsletter } from './marketplace.controller.js';
 import {
   buildProductSearchFilter,
   escapeRegex,
@@ -758,22 +759,7 @@ router.get('/reviews', async (req, res, next) => {
  * POST /api/v1/newsletter/subscribe
  * Newsletter signup
  */
-router.post('/newsletter/subscribe', (req, res) => {
-  const { email } = req.body;
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return errorResponse(res, {
-      statusCode: 400,
-      message: 'Please provide a valid email address.',
-    });
-  }
-
-  newsletterSubscribers.add(email.toLowerCase());
-  return successResponse(res, {
-    statusCode: 200,
-    message: 'Thank you! You have been subscribed to FreshFruit weekly harvest alerts.',
-    data: { email: email.toLowerCase() },
-  });
-});
+router.post('/newsletter/subscribe', subscribeNewsletter);
 
 export default router;
 
