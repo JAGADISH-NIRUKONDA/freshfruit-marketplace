@@ -348,4 +348,15 @@ export const customerApi = {
     if (!res.ok) throw new Error(json.message || 'Failed to update preferences');
     return json.data;
   },
+
+  async deleteAccount(payload) {
+    const res = await fetch(`${API_BASE}/customer/account`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to delete account');
+    return json.data;
+  },
 };

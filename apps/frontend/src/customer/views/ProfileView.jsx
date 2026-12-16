@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { User, Mail, Phone, Camera, Save, CheckCircle2, AlertCircle, Lock, Sliders } from 'lucide-react';
+import { User, Mail, Phone, Camera, Save, CheckCircle2, AlertCircle, Lock, Sliders, Trash2 } from 'lucide-react';
 import { customerApi } from '../../services/customerApi';
 
 const PHONE_REGEX = /^(\+?[0-9][0-9\s-]{8,16}[0-9])?$/;
 const AVATAR_URL_REGEX = /^(https?:\/\/.+|\/.+)$/i;
 
-export default function ProfileView({ customerUser, onProfileUpdated }) {
+export default function ProfileView({ customerUser, onProfileUpdated, onAccountDeleted }) {
   const [form, setForm] = useState({
     name: customerUser?.name || '',
     email: customerUser?.email || '',
@@ -32,6 +32,11 @@ export default function ProfileView({ customerUser, onProfileUpdated }) {
   });
   const [prefSaving, setPrefSaving] = useState(false);
   const [prefFeedback, setPrefFeedback] = useState(null);
+
+  const [showDeleteBox, setShowDeleteBox] = useState(false);
+  const [deleteForm, setDeleteForm] = useState({ password: '', confirmation: '', reason: '' });
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -165,6 +170,28 @@ export default function ProfileView({ customerUser, onProfileUpdated }) {
       setPrefFeedback({ type: 'error', message: err.message || 'Failed to save preferences' });
     } finally {
       setPrefSaving(false);
+    }
+  };
+
+  const handleDeleteAccount = async (e) => {
+    e.preventDefault();
+    if (deleteForm.confirmation !== 'DELETE') {
+      setDeleteError("Type exact 'DELETE' to confirm account deletion.");
+      return;
+    }
+    if (!deleteForm.password) {
+      setDeleteError('Current password is required.');
+      return;
+    }
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await customerApi.deleteAccount(deleteForm);
+      if (onAccountDeleted) onAccountDeleted();
+    } catch (err) {
+      setDeleteError(err.message || 'Failed to delete account');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -489,6 +516,92 @@ export default function ProfileView({ customerUser, onProfileUpdated }) {
           </button>
         </div>
       </form>
+
+      <div className="bg-rose-50/60 rounded-3xl p-6 border border-rose-200 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <Trash2 className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
+            <div>
+              <h3 className="text-sm font-black text-rose-900">Danger Zone — Delete Account</h3>
+              <p className="text-xs text-rose-700">
+                Deactivate your customer account and clear saved cart, wishlist, and addresses. Blocked if active orders are in progress.
+              </p>
+            </div>
+          </div>
+          {!showDeleteBox && (
+            <button
+              type="button"
+              onClick={() => setShowDeleteBox(true)}
+              className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition cursor-pointer shrink-0"
+            >
+              Delete My Account
+            </button>
+          )}
+        </div>
+
+        {showDeleteBox && (
+          <form onSubmit={handleDeleteAccount} className="bg-white rounded-2xl p-4 border border-rose-200 space-y-3">
+            {deleteError && (
+              <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+                {deleteError}
+              </div>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-stone-700 mb-1">Current Password *</label>
+                <input
+                  type="password"
+                  required
+                  value={deleteForm.password}
+                  onChange={(e) => setDeleteForm((d) => ({ ...d, password: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-stone-200 text-xs focus:outline-none focus:border-rose-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-stone-700 mb-1">Type DELETE to confirm *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="DELETE"
+                  value={deleteForm.confirmation}
+                  onChange={(e) => setDeleteForm((d) => ({ ...d, confirmation: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-stone-200 text-xs focus:outline-none focus:border-rose-500"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-stone-700 mb-1">Reason (Optional)</label>
+              <input
+                type="text"
+                maxLength={300}
+                value={deleteForm.reason}
+                onChange={(e) => setDeleteForm((d) => ({ ...d, reason: e.target.value }))}
+                placeholder="Tell us why you're leaving..."
+                className="w-full px-3 py-2 rounded-xl border border-stone-200 text-xs focus:outline-none focus:border-rose-500"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDeleteBox(false);
+                  setDeleteError('');
+                }}
+                className="px-4 py-2 rounded-xl border border-stone-200 text-xs font-bold text-stone-600 hover:bg-stone-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={deleting}
+                className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 disabled:opacity-60 cursor-pointer"
+              >
+                {deleting ? 'Deleting...' : 'Confirm Account Deletion'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
     </div>
   );
 }

@@ -562,6 +562,10 @@ export default function CustomerDashboard({
                 setProfileUser((prev) => ({ ...(prev || {}), ...updated }));
                 refreshStats();
               }}
+              onAccountDeleted={() => {
+                if (onLogout) onLogout();
+                else if (onExitToMarketplace) onExitToMarketplace();
+              }}
             />
           )}
         </main>
