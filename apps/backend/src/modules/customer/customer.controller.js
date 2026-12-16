@@ -40,6 +40,15 @@ export const customerController = {
     }
   },
 
+  async getDeliveryFeeQuote(req, res, next) {
+    try {
+      const data = await customerService.getDeliveryFeeQuote(req.body || {});
+      return successResponse(res, { statusCode: 200, message: 'Delivery fee quote calculated', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async createOrder(req, res, next) {
     try {
       const data = await customerService.createOrder(req.user._id, req.body);

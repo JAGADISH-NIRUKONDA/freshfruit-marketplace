@@ -16,9 +16,10 @@ import {
 } from './customer.validation.js';
 import { AppError } from '../../utils/response.js';
 import { calculateCartTotals } from './cartPricing.js';
+import { calculateDeliveryFee } from './deliveryFee.js';
 import { Order } from '../admin/models/order.model.js';
 import { Product } from '../admin/models/product.model.js';
-import { Review, Coupon, SupportTicket, Notification } from '../admin/models/platform.model.js';
+import { Review, Coupon, SupportTicket, Notification, PlatformSettings } from '../admin/models/platform.model.js';
 
 export const customerService = {
   // 1. Dashboard Overview Stats & Data (matching the screenshot)
@@ -366,13 +367,21 @@ export const customerService = {
 
     await requireOrderEligibility(orderItems);
 
-    // Authoritative discount + delivery recalculation
-    const coupon = couponCode
-      ? await Coupon.findOne({ code: couponCode.toUpperCase(), isActive: true }).lean()
-      : null;
+    // Authoritative discount + delivery recalculation integrated with PlatformSettings
+    const [coupon, settings] = await Promise.all([
+      couponCode
+        ? Coupon.findOne({ code: couponCode.toUpperCase(), isActive: true }).lean()
+        : Promise.resolve(null),
+      PlatformSettings.findOne().select('deliveryFee').lean(),
+    ]);
     const pricing = calculateCartTotals({
       items: orderItems.map((i) => ({ ...i, price: i.unitPrice, discountPrice: i.unitPrice })),
       coupon,
+      deliveryOptions: {
+        pincode: deliveryAddress.pincode,
+        deliverySlot,
+        baseDeliveryFee: settings?.deliveryFee ?? 40,
+      },
     });
     const discount = pricing.discount;
     const deliveryCharge = pricing.deliveryCharge;
@@ -510,16 +519,34 @@ export const customerService = {
     };
   },
 
-  async recalculateCart(customerId, { couponCode = '', expectedPrices = {} } = {}) {
-    const cart = await this.getCart(customerId);
-    const coupon = couponCode
-      ? await Coupon.findOne({ code: String(couponCode).trim().toUpperCase(), isActive: true }).lean()
-      : null;
+  async getDeliveryFeeQuote({ subtotal = 0, pincode = '', deliverySlot = 'anytime' } = {}) {
+    const settings = await PlatformSettings.findOne().select('deliveryFee').lean();
+    return calculateDeliveryFee({
+      subtotal,
+      pincode,
+      deliverySlot,
+      baseDeliveryFee: settings?.deliveryFee ?? 40,
+    });
+  },
+
+  async recalculateCart(customerId, { couponCode = '', expectedPrices = {}, pincode = '', deliverySlot = 'anytime' } = {}) {
+    const [cart, settings, coupon] = await Promise.all([
+      this.getCart(customerId),
+      PlatformSettings.findOne().select('deliveryFee').lean(),
+      couponCode
+        ? Coupon.findOne({ code: String(couponCode).trim().toUpperCase(), isActive: true }).lean()
+        : Promise.resolve(null),
+    ]);
 
     return calculateCartTotals({
       items: cart.items,
       coupon,
       expectedPrices,
+      deliveryOptions: {
+        pincode,
+        deliverySlot,
+        baseDeliveryFee: settings?.deliveryFee ?? 40,
+      },
     });
   },
 

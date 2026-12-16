@@ -43,6 +43,7 @@ export default function CartCheckoutView({
   });
   const [deliverySlot, setDeliverySlot] = useState('anytime');
   const [deliveryNotes, setDeliveryNotes] = useState('');
+  const [deliveryQuote, setDeliveryQuote] = useState(null);
   const [checkoutError, setCheckoutError] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cod');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -115,7 +116,28 @@ export default function CartCheckoutView({
 
   const subtotal = serverTotals?.items?.length > 0 ? serverTotals.subtotal : localSubtotal;
   const effectiveDiscount = serverTotals?.items?.length > 0 && appliedCoupon ? serverTotals.discount : couponDiscount;
-  const deliveryCharge = subtotal > 500 || subtotal === 0 ? 0 : 40;
+
+  const activePincode =
+    useCustomAddress || addresses.length === 0
+      ? customAddress.pincode
+      : addresses.find((a) => a._id === selectedAddressId)?.pincode || '';
+
+  useEffect(() => {
+    const token = localStorage.getItem('freshfruit_jwt') || sessionStorage.getItem('freshfruit_jwt');
+    if (!token || subtotal <= 0) {
+      setDeliveryQuote(null);
+      return;
+    }
+    customerApi
+      .getDeliveryFeeQuote({ subtotal, pincode: activePincode, deliverySlot })
+      .then((q) => {
+        if (q && typeof q.deliveryFee === 'number') setDeliveryQuote(q);
+      })
+      .catch(() => {});
+  }, [subtotal, activePincode, deliverySlot]);
+
+  const fallbackFee = subtotal >= 500 || subtotal === 0 ? 0 : 40 + (deliverySlot === 'morning' ? 10 : 0);
+  const deliveryCharge = deliveryQuote ? deliveryQuote.deliveryFee : fallbackFee;
   const grandTotal = Math.max(0, subtotal - effectiveDiscount + deliveryCharge);
 
   const handleApplyCoupon = async () => {
@@ -584,12 +606,15 @@ export default function CartCheckoutView({
                   </div>
                 )}
                 <div className="flex justify-between text-stone-600">
-                  <span>Delivery Charge:</span>
+                  <span>
+                    Delivery Charge
+                    {deliveryQuote?.zoneLabel ? ` (${deliveryQuote.zoneLabel})` : ''}:
+                  </span>
                   <span>{deliveryCharge === 0 ? 'FREE' : `₹${deliveryCharge}`}</span>
                 </div>
                 {deliveryCharge > 0 && (
                   <p className="text-[10px] text-emerald-700">
-                    Add ₹{Math.max(0, 500 - subtotal)} more for FREE delivery!
+                    Add ₹{deliveryQuote?.amountToFreeDelivery ?? Math.max(0, 500 - subtotal)} more for FREE delivery!
                   </p>
                 )}
                 <div className="flex justify-between text-base font-black text-stone-900 border-t border-stone-100 pt-3">
