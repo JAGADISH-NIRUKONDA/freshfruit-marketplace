@@ -179,6 +179,27 @@ export const customerApi = {
     return json.data;
   },
 
+  async moveWishlistItemToCart(productId, quantity = 1) {
+    const res = await fetch(`${API_BASE}/customer/wishlist/${productId}/move-to-cart`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ quantity }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to move item to cart');
+    return json.data;
+  },
+
+  async moveAllWishlistToCart() {
+    const res = await fetch(`${API_BASE}/customer/wishlist/move-all-to-cart`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to move wishlist items to cart');
+    return json.data;
+  },
+
   // 5. Addresses Management
   async getAddresses() {
     const res = await fetch(`${API_BASE}/customer/addresses`, {

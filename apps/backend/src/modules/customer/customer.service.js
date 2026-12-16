@@ -703,6 +703,102 @@ export const customerService = {
     return { items: [], count: 0 };
   },
 
+  async moveWishlistItemToCart(customerId, productId, rawQty = 1) {
+    if (!productId || !mongoose.Types.ObjectId.isValid(String(productId))) {
+      throw new AppError('Invalid product ID format', 400);
+    }
+    const quantity = Math.max(1, Math.min(50, Math.floor(Number(rawQty) || 1)));
+    const product = await Product.findById(productId)
+      .select('status minOrderQuantity availableQuantity reservedQuantity unit name')
+      .lean();
+    if (!product || product.status !== 'active') {
+      throw new AppError('Product not found or currently unavailable', 404);
+    }
+
+    const availableStock = Math.max(0, (product.availableQuantity ?? 0) - (product.reservedQuantity ?? 0));
+    if (availableStock <= 0) {
+      throw new AppError(`${product.name || 'Product'} is currently out of stock`, 400);
+    }
+
+    const user = await User.findById(customerId);
+    if (!user) throw new AppError('Customer not found', 404);
+    if (!user.cart) user.cart = [];
+    if (!user.wishlist) user.wishlist = [];
+
+    const existingIdx = user.cart.findIndex((c) => c.productId.toString() === productId.toString());
+    const nextQty = existingIdx > -1 ? user.cart[existingIdx].quantity + quantity : quantity;
+    const minQty = Math.max(1, product.minOrderQuantity || 1);
+    if (nextQty < minQty) {
+      throw new AppError(`Minimum order quantity for ${product.name || 'this item'} is ${minQty}`, 400);
+    }
+    if (nextQty > availableStock) {
+      throw new AppError(`Only ${availableStock} ${product.unit || 'unit(s)'} available in stock`, 400);
+    }
+    if (nextQty > 50) {
+      throw new AppError('Maximum 50 units per item allowed in cart', 400);
+    }
+
+    if (existingIdx > -1) {
+      user.cart[existingIdx].quantity = nextQty;
+    } else {
+      user.cart.push({ productId, quantity: nextQty });
+    }
+    user.wishlist = user.wishlist.filter((w) => w.productId.toString() !== productId.toString());
+
+    await user.save();
+    const [cart, wishlist] = await Promise.all([this.getCart(customerId), this.getWishlist(customerId)]);
+    return { movedProductId: productId, cart, wishlist };
+  },
+
+  async moveAllWishlistToCart(customerId) {
+    const user = await User.findById(customerId);
+    if (!user) throw new AppError('Customer not found', 404);
+    if (!user.wishlist || user.wishlist.length === 0) {
+      const [cart, wishlist] = await Promise.all([this.getCart(customerId), this.getWishlist(customerId)]);
+      return { movedCount: 0, skipped: [], cart, wishlist };
+    }
+    if (!user.cart) user.cart = [];
+
+    const ids = user.wishlist.map((w) => w.productId);
+    const products = await Product.find({ _id: { $in: ids } })
+      .select('status minOrderQuantity availableQuantity reservedQuantity name')
+      .lean();
+    const prodMap = new Map(products.map((p) => [p._id.toString(), p]));
+
+    const remainingWishlist = [];
+    const skipped = [];
+    let movedCount = 0;
+
+    for (const w of user.wishlist) {
+      const pid = w.productId.toString();
+      const prod = prodMap.get(pid);
+      const available = prod ? Math.max(0, (prod.availableQuantity ?? 0) - (prod.reservedQuantity ?? 0)) : 0;
+      if (!prod || prod.status !== 'active' || available <= 0) {
+        remainingWishlist.push(w);
+        skipped.push({ productId: pid, name: prod?.name || 'Item', reason: 'out_of_stock' });
+        continue;
+      }
+
+      const qtyToAdd = Math.max(1, prod.minOrderQuantity || 1);
+      const existing = user.cart.find((c) => c.productId.toString() === pid);
+      const nextQty = (existing ? existing.quantity : 0) + qtyToAdd;
+      if (nextQty > available || nextQty > 50) {
+        remainingWishlist.push(w);
+        skipped.push({ productId: pid, name: prod.name, reason: 'exceeds_stock' });
+        continue;
+      }
+
+      if (existing) existing.quantity = nextQty;
+      else user.cart.push({ productId: w.productId, quantity: nextQty });
+      movedCount += 1;
+    }
+
+    user.wishlist = remainingWishlist;
+    await user.save();
+    const [cart, wishlist] = await Promise.all([this.getCart(customerId), this.getWishlist(customerId)]);
+    return { movedCount, skipped, cart, wishlist };
+  },
+
   // 5. Addresses Management
   async getAddresses(customerId) {
     const user = await User.findById(customerId).select('addresses').lean();
