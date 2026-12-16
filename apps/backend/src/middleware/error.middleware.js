@@ -75,7 +75,8 @@ export const errorHandler = (err, req, res, next) => { // eslint-disable-line no
   }
 
   // 7. Unhandled Unexpected Server Errors
-  console.error('[Unhandled Error]', err);
+  const requestId = req?.requestId || 'unknown';
+  console.error(`[Unhandled Error] [requestId=${requestId}]`, err);
   const isProduction = process.env.NODE_ENV === 'production';
   return errorResponse(res, {
     statusCode: 500,
