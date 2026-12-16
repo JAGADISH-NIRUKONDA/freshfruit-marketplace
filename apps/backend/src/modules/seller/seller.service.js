@@ -6,6 +6,7 @@ import { Category } from '../admin/models/category.model.js';
 import { FarmerProfile } from '../admin/models/farmerprofile.model.js';
 import { Order } from '../admin/models/order.model.js';
 import { AppError } from '../../utils/response.js';
+import { API_MESSAGES } from '../../constants/apiMessages.js';
 
 /**
  * 1. Get or create Seller / Farmer Profile
@@ -13,7 +14,7 @@ import { AppError } from '../../utils/response.js';
 export const getSellerProfile = async (sellerUserId) => {
   const user = await User.findById(sellerUserId).lean();
   if (!user) {
-    throw new AppError('Seller account not found', 404);
+    throw new AppError(API_MESSAGES.SELLER_ACCOUNT_NOT_FOUND, 404);
   }
 
   const filter = { userId: sellerUserId };
@@ -111,7 +112,7 @@ export const updateSellerProfile = async (sellerUserId, body) => {
 
   const data = result.data;
   const user = await User.findById(sellerUserId);
-  if (!user) throw new AppError('Seller account not found', 404);
+  if (!user) throw new AppError(API_MESSAGES.SELLER_ACCOUNT_NOT_FOUND, 404);
 
   const profile =
     (await FarmerProfile.findOne({ userId: sellerUserId })) ||
@@ -378,7 +379,7 @@ export const getSellerProductById = async (sellerUserId, productId) => {
     .lean();
 
   if (!product) {
-    throw new AppError('Product not found', 404);
+    throw new AppError(API_MESSAGES.PRODUCT_NOT_FOUND, 404);
   }
 
   if (product.sellerId.toString() !== sellerUserId.toString()) {
@@ -411,7 +412,7 @@ export const getSellerProductById = async (sellerUserId, productId) => {
 export const updateSellerProduct = async (sellerUserId, productId, data) => {
   const product = await Product.findById(productId);
   if (!product) {
-    throw new AppError('Product not found', 404);
+    throw new AppError(API_MESSAGES.PRODUCT_NOT_FOUND, 404);
   }
 
   if (product.sellerId.toString() !== sellerUserId.toString()) {
@@ -475,7 +476,7 @@ export const updateSellerProduct = async (sellerUserId, productId, data) => {
 export const deleteSellerProduct = async (sellerUserId, productId) => {
   const product = await Product.findById(productId);
   if (!product) {
-    throw new AppError('Product not found', 404);
+    throw new AppError(API_MESSAGES.PRODUCT_NOT_FOUND, 404);
   }
 
   if (product.sellerId.toString() !== sellerUserId.toString()) {
@@ -496,7 +497,7 @@ export const deleteSellerProduct = async (sellerUserId, productId) => {
 export const adjustSellerInventory = async (sellerUserId, productId, { availableQuantity, delta }) => {
   const product = await Product.findById(productId);
   if (!product) {
-    throw new AppError('Product not found', 404);
+    throw new AppError(API_MESSAGES.PRODUCT_NOT_FOUND, 404);
   }
 
   if (product.sellerId.toString() !== sellerUserId.toString()) {

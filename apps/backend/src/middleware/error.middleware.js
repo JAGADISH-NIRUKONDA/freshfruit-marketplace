@@ -1,5 +1,6 @@
 import { ZodError } from 'zod';
 import { AppError, errorResponse } from '../utils/response.js';
+import { API_MESSAGES } from '../constants/apiMessages.js';
 
 export const notFoundHandler = (req, res, next) => {
   next(new AppError(`Route ${req.method} ${req.originalUrl} not found`, 404));
@@ -78,7 +79,7 @@ export const errorHandler = (err, req, res, next) => { // eslint-disable-line no
   const isProduction = process.env.NODE_ENV === 'production';
   return errorResponse(res, {
     statusCode: 500,
-    message: isProduction ? 'Internal Server Error' : err.message,
+    message: isProduction ? API_MESSAGES.INTERNAL_SERVER_ERROR : err.message,
     errors: isProduction ? null : err.stack,
   });
 };
