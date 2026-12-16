@@ -86,6 +86,24 @@ export const customerController = {
     }
   },
 
+  async syncCart(req, res, next) {
+    try {
+      const data = await customerService.syncCart(req.user._id, req.body.items || []);
+      return successResponse(res, { statusCode: 200, message: 'Cart synced', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async clearCart(req, res, next) {
+    try {
+      const data = await customerService.clearCart(req.user._id);
+      return successResponse(res, { statusCode: 200, message: 'Cart cleared', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   // Wishlist
   async getWishlist(req, res, next) {
     try {

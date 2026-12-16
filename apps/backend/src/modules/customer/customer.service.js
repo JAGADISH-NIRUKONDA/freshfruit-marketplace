@@ -422,16 +422,22 @@ export const customerService = {
           subtotal: 100 * item.quantity,
         };
       }
+      const unitPrice = p.discountPrice || p.price || 0;
+      const available = p.availableQuantity ?? p.stockQuantity ?? p.stock ?? 50;
       return {
+        id: p._id,
+        _id: p._id,
         productId: p._id,
-        name: p.title || p.name,
+        name: p.name || p.title,
         price: p.price,
+        discountPrice: unitPrice,
         originalPrice: p.compareAtPrice || Math.round(p.price * 1.25),
         quantity: item.quantity,
         unit: p.unit || 'kg',
         image: p.images?.[0]?.url || 'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?w=200&auto=format&fit=crop&q=80',
-        stock: p.stockQuantity || p.stock || 50,
-        subtotal: p.price * item.quantity,
+        stock: available,
+        inStock: available,
+        subtotal: unitPrice * item.quantity,
       };
     });
 
@@ -501,6 +507,35 @@ export const customerService = {
     user.cart = (user.cart || []).filter(i => i.productId.toString() !== productId.toString());
     await user.save();
     return this.getCart(customerId);
+  },
+
+  async syncCart(customerId, items = []) {
+    const user = await User.findById(customerId);
+    if (!user) throw new AppError('Customer not found', 404);
+    if (!user.cart) user.cart = [];
+
+    for (const entry of items || []) {
+      const pid = (entry.productId || entry.id || entry._id || '').toString();
+      const qty = Math.max(1, Math.floor(Number(entry.quantity) || 1));
+      if (!mongoose.Types.ObjectId.isValid(pid)) continue;
+      const existing = user.cart.find((c) => c.productId.toString() === pid);
+      if (existing) {
+        existing.quantity = Math.max(existing.quantity, qty);
+      } else {
+        user.cart.push({ productId: pid, quantity: qty });
+      }
+    }
+
+    await user.save();
+    return this.getCart(customerId);
+  },
+
+  async clearCart(customerId) {
+    const user = await User.findById(customerId);
+    if (!user) throw new AppError('Customer not found', 404);
+    user.cart = [];
+    await user.save();
+    return { items: [], itemCount: 0, subtotal: 0, deliveryCharge: 0, estimatedSavings: 0, total: 0 };
   },
 
   // 4. Wishlist Management

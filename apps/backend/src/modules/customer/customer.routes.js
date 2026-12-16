@@ -20,8 +20,10 @@ router.patch('/orders/:id/cancel', customerController.cancelOrder);
 // 3. Cart
 router.get('/cart', customerController.getCart);
 router.post('/cart', customerController.addToCart);
+router.post('/cart/sync', customerController.syncCart);
 router.put('/cart/:productId', customerController.updateCartQuantity);
 router.delete('/cart/:productId', customerController.removeFromCart);
+router.delete('/cart', customerController.clearCart);
 
 // 4. Wishlist
 router.get('/wishlist', customerController.getWishlist);

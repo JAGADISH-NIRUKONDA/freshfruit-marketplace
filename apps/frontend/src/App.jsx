@@ -18,6 +18,7 @@ import ProductDetailsModal from './components/ProductDetailsModal';
 import WishlistDrawer from './components/WishlistDrawer';
 import FarmerStorefrontModal from './components/FarmerStorefrontModal';
 import { marketplaceApi } from './services/marketplaceApi';
+import { customerApi } from './services/customerApi';
 
 // Lazy-loaded administrative, seller, and authentication suites to optimize customer landing bundle size
 const SellerDashboard = React.lazy(() => import('./seller/SellerDashboard'));
@@ -291,6 +292,29 @@ export default function App() {
   }, [cart]);
 
   useEffect(() => {
+    const token = localStorage.getItem('freshfruit_jwt');
+    if (!token || currentUser?.role !== 'customer') return;
+    const localSnapshot = cart;
+    const syncAction =
+      localSnapshot.length > 0
+        ? customerApi.syncCart(
+            localSnapshot.map((i) => ({
+              productId: i.productId || i.id || i._id,
+              quantity: i.quantity || 1,
+            }))
+          )
+        : customerApi.getCart();
+
+    syncAction
+      .then((res) => {
+        if (Array.isArray(res?.items) && res.items.length > 0) {
+          setCart(res.items);
+        }
+      })
+      .catch(() => {});
+  }, [currentUser?.id, currentUser?._id, currentUser?.role]);
+
+  useEffect(() => {
     localStorage.setItem('freshfruit_wishlist', JSON.stringify(wishlist));
   }, [wishlist]);
 
@@ -414,24 +438,28 @@ export default function App() {
 
     const qtyToAdd = product.quantity || 1;
     let reachedLimit = false;
+    const pId = product.productId || product.id || product._id;
 
     setCart((prev) => {
-      const pId = product.id || product._id;
-      const existing = prev.find((item) => (item.id || item._id) === pId);
+      const existing = prev.find((item) => (item.productId || item.id || item._id) === pId);
       if (existing) {
         const potentialQty = existing.quantity + qtyToAdd;
         if (potentialQty > stockAvailable) {
           reachedLimit = true;
           return prev.map((item) =>
-            (item.id || item._id) === pId ? { ...item, quantity: stockAvailable } : item
+            (item.productId || item.id || item._id) === pId ? { ...item, quantity: stockAvailable } : item
           );
         }
         return prev.map((item) =>
-          (item.id || item._id) === pId ? { ...item, quantity: potentialQty } : item
+          (item.productId || item.id || item._id) === pId ? { ...item, quantity: potentialQty } : item
         );
       }
-      return [...prev, { ...product, quantity: Math.min(qtyToAdd, stockAvailable) }];
+      return [...prev, { ...product, productId: pId, quantity: Math.min(qtyToAdd, stockAvailable) }];
     });
+
+    if (currentUser?.role === 'customer' && /^[0-9a-fA-F]{24}$/.test(String(pId))) {
+      customerApi.addToCart(pId, qtyToAdd).catch(() => {});
+    }
 
     if (reachedLimit) {
       showToast(`Maximum harvest limit reached (${stockAvailable} available)`);
@@ -441,26 +469,47 @@ export default function App() {
   };
 
   const handleUpdateQuantity = (id, delta) => {
+    let nextQtyForSync = null;
     setCart((prev) =>
       prev
         .map((item) => {
-          if ((item.id || item._id) === id) {
+          if ((item.productId || item.id || item._id) === id) {
             const stockAvailable = typeof item.inStock === 'number' ? item.inStock : 50;
             const newQty = item.quantity + delta;
             if (newQty > stockAvailable) {
               showToast(`Only ${stockAvailable} available in orchard stock`);
+              nextQtyForSync = stockAvailable;
               return { ...item, quantity: stockAvailable };
             }
+            nextQtyForSync = newQty;
             return newQty > 0 ? { ...item, quantity: newQty } : null;
           }
           return item;
         })
         .filter(Boolean)
     );
+
+    if (currentUser?.role === 'customer' && nextQtyForSync !== null && /^[0-9a-fA-F]{24}$/.test(String(id))) {
+      if (nextQtyForSync <= 0) {
+        customerApi.removeFromCart(id).catch(() => {});
+      } else {
+        customerApi.updateCartQuantity(id, nextQtyForSync).catch(() => {});
+      }
+    }
   };
 
   const handleRemoveFromCart = (id) => {
-    setCart((prev) => prev.filter((item) => (item.id || item._id) !== id));
+    setCart((prev) => prev.filter((item) => (item.productId || item.id || item._id) !== id));
+    if (currentUser?.role === 'customer' && /^[0-9a-fA-F]{24}$/.test(String(id))) {
+      customerApi.removeFromCart(id).catch(() => {});
+    }
+  };
+
+  const handleClearCart = () => {
+    setCart([]);
+    if (currentUser?.role === 'customer') {
+      customerApi.clearCart().catch(() => {});
+    }
   };
 
   const handleCheckout = () => {
@@ -599,6 +648,7 @@ export default function App() {
           onAddToCart={handleAddToCart}
           onUpdateCartQuantity={handleUpdateQuantity}
           onRemoveFromCart={handleRemoveFromCart}
+          onClearCart={handleClearCart}
           wishlist={wishlist}
           onToggleWishlist={handleToggleWishlist}
         />

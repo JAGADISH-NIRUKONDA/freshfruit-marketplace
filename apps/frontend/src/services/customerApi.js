@@ -108,6 +108,27 @@ export const customerApi = {
     return json.data;
   },
 
+  async syncCart(items = []) {
+    const res = await fetch(`${API_BASE}/customer/cart/sync`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ items }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to sync cart');
+    return json.data;
+  },
+
+  async clearCart() {
+    const res = await fetch(`${API_BASE}/customer/cart`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to clear cart');
+    return json.data;
+  },
+
   // 4. Wishlist Management
   async getWishlist() {
     const res = await fetch(`${API_BASE}/customer/wishlist`, {
