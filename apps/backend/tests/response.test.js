@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { successResponse } from '../src/utils/response.js';
+import { successResponse, errorResponse, AppError } from '../src/utils/response.js';
 
 function createMockRes() {
   const res = {
@@ -67,6 +67,55 @@ describe('successResponse', () => {
       message: 'Products retrieved',
       data: [],
       meta,
+    });
+  });
+});
+
+describe('errorResponse', () => {
+  it('returns default 500 status and message without errors field when minimal options are passed', () => {
+    const res = createMockRes();
+    errorResponse(res, {});
+
+    assert.equal(res.statusCode, 500);
+    assert.deepEqual(res.body, {
+      success: false,
+      message: 'Internal Server Error',
+    });
+    assert.equal('errors' in res.body, false);
+  });
+
+  it('supports custom statusCode, message, and errors', () => {
+    const res = createMockRes();
+    const errors = [{ field: 'email', message: 'Invalid email' }];
+
+    errorResponse(res, {
+      statusCode: 400,
+      message: 'Validation failed',
+      errors,
+    });
+
+    assert.equal(res.statusCode, 400);
+    assert.deepEqual(res.body, {
+      success: false,
+      message: 'Validation failed',
+      errors,
+    });
+  });
+
+  it('works with AppError properties', () => {
+    const res = createMockRes();
+    const err = new AppError('Product not found', 404);
+
+    errorResponse(res, {
+      statusCode: err.statusCode,
+      message: err.message,
+      errors: err.errors,
+    });
+
+    assert.equal(res.statusCode, 404);
+    assert.deepEqual(res.body, {
+      success: false,
+      message: 'Product not found',
     });
   });
 });
