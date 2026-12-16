@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { User } from '../auth/user.model.js';
-import { updateProfileSchema, updatePreferencesSchema } from './customer.validation.js';
+import { updateProfileSchema, updatePreferencesSchema, addressSchema, updateAddressSchema } from './customer.validation.js';
 import { AppError } from '../../utils/response.js';
 import { Order } from '../admin/models/order.model.js';
 import { Product } from '../admin/models/product.model.js';
@@ -539,49 +539,61 @@ export const customerService = {
   // 5. Addresses Management
   async getAddresses(customerId) {
     const user = await User.findById(customerId).select('addresses').lean();
-    if (!user) throw new Error('Customer not found');
+    if (!user) throw new AppError('Customer not found', 404);
     return user.addresses || [];
   },
 
   async addAddress(customerId, addressData) {
+    const validated = addressSchema.parse(addressData);
     const user = await User.findById(customerId);
-    if (!user) throw new Error('Customer not found');
+    if (!user) throw new AppError('Customer not found', 404);
 
     if (!user.addresses) user.addresses = [];
-
-    // If marked default or first address, unset others
-    if (addressData.isDefault || user.addresses.length === 0) {
-      user.addresses.forEach(a => { a.isDefault = false; });
-      addressData.isDefault = true;
+    if (user.addresses.length >= 10) {
+      throw new AppError('Maximum of 10 saved addresses allowed', 400);
     }
 
-    user.addresses.push(addressData);
+    if (validated.isDefault || user.addresses.length === 0) {
+      user.addresses.forEach((a) => {
+        a.isDefault = false;
+      });
+      validated.isDefault = true;
+    }
+
+    user.addresses.push(validated);
     await user.save();
     return user.addresses;
   },
 
   async updateAddress(customerId, addressId, addressData) {
+    const validated = updateAddressSchema.parse(addressData);
     const user = await User.findById(customerId);
-    if (!user) throw new Error('Customer not found');
+    if (!user) throw new AppError('Customer not found', 404);
 
     const address = user.addresses.id(addressId);
-    if (!address) throw new Error('Address not found');
+    if (!address) throw new AppError('Address not found', 404);
 
-    if (addressData.isDefault) {
-      user.addresses.forEach(a => { a.isDefault = false; });
+    if (validated.isDefault) {
+      user.addresses.forEach((a) => {
+        a.isDefault = false;
+      });
     }
 
-    Object.assign(address, addressData);
+    Object.assign(address, validated);
     await user.save();
     return user.addresses;
   },
 
   async deleteAddress(customerId, addressId) {
     const user = await User.findById(customerId);
-    if (!user) throw new Error('Customer not found');
+    if (!user) throw new AppError('Customer not found', 404);
 
-    user.addresses = user.addresses.filter(a => a._id.toString() !== addressId.toString());
-    if (user.addresses.length > 0 && !user.addresses.some(a => a.isDefault)) {
+    const beforeLen = user.addresses.length;
+    user.addresses = user.addresses.filter((a) => a._id.toString() !== addressId.toString());
+    if (user.addresses.length === beforeLen) {
+      throw new AppError('Address not found', 404);
+    }
+    if (user.addresses.length > 0 && !user.addresses.some((a) => a.isDefault)) {
       user.addresses[0].isDefault = true;
     }
 

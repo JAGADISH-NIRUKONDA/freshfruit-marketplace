@@ -53,3 +53,38 @@ export const updatePreferencesSchema = z
   .refine((data) => Object.values(data).some((v) => v !== undefined), {
     message: 'At least one preference field must be provided',
   });
+
+const requiredPhoneRegex = /^\+?[0-9][0-9\s-]{8,16}[0-9]$/;
+const pincodeRegex = /^[A-Za-z0-9\s-]{4,10}$/;
+
+export const addressSchema = z.object({
+  label: z.string().trim().min(2, 'Label is required').max(30).default('Home'),
+  recipientName: z
+    .string({ required_error: 'Recipient name is required' })
+    .trim()
+    .min(2, 'Recipient name must be at least 2 characters')
+    .max(80, 'Recipient name cannot exceed 80 characters'),
+  phone: z
+    .string({ required_error: 'Phone is required' })
+    .trim()
+    .regex(requiredPhoneRegex, 'Enter a valid phone number (10–18 digits)'),
+  street: z
+    .string({ required_error: 'Street address is required' })
+    .trim()
+    .min(5, 'Street address must be at least 5 characters')
+    .max(200),
+  city: z.string({ required_error: 'City is required' }).trim().min(2, 'City is required').max(80),
+  state: z.string({ required_error: 'State is required' }).trim().min(2, 'State is required').max(80),
+  pincode: z
+    .string({ required_error: 'Pincode is required' })
+    .trim()
+    .regex(pincodeRegex, 'Enter a valid 4–10 character postal/pincode'),
+  landmark: z.string().trim().max(120).optional().default(''),
+  isDefault: z.boolean().optional().default(false),
+});
+
+export const updateAddressSchema = addressSchema
+  .partial()
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
+    message: 'At least one address field must be provided',
+  });
