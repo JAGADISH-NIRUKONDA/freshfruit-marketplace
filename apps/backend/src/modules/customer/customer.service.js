@@ -425,7 +425,9 @@ export const customerService = {
         };
       }
       const unitPrice = p.discountPrice || p.price || 0;
-      const available = p.availableQuantity ?? p.stockQuantity ?? p.stock ?? 50;
+      const available = Math.max(0, (p.availableQuantity ?? p.stockQuantity ?? p.stock ?? 50) - (p.reservedQuantity ?? 0));
+      const isOutOfStock = available <= 0 || p.status !== 'active';
+      const exceedsStock = !isOutOfStock && item.quantity > available;
       return {
         id: p._id,
         _id: p._id,
@@ -439,6 +441,13 @@ export const customerService = {
         image: p.images?.[0]?.url || 'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?w=200&auto=format&fit=crop&q=80',
         stock: available,
         inStock: available,
+        isOutOfStock,
+        exceedsStock,
+        stockMessage: isOutOfStock
+          ? 'Out of stock'
+          : exceedsStock
+          ? `Only ${available} left in stock`
+          : null,
         subtotal: unitPrice * item.quantity,
       };
     });
@@ -446,6 +455,7 @@ export const customerService = {
     const subtotal = items.reduce((sum, i) => sum + i.subtotal, 0);
     const deliveryCharge = subtotal > 500 || subtotal === 0 ? 0 : 40;
     const estimatedSavings = items.reduce((sum, i) => sum + ((i.originalPrice || i.price) - i.price) * i.quantity, 0);
+    const hasStockIssues = items.some((i) => i.isOutOfStock || i.exceedsStock);
 
     return {
       items,
@@ -453,7 +463,27 @@ export const customerService = {
       subtotal,
       deliveryCharge,
       estimatedSavings,
+      hasStockIssues,
       total: subtotal + deliveryCharge,
+    };
+  },
+
+  async validateCartStock(customerId) {
+    const cart = await this.getCart(customerId);
+    const issues = cart.items
+      .filter((i) => i.isOutOfStock || i.exceedsStock)
+      .map((i) => ({
+        productId: i.productId,
+        name: i.name,
+        requested: i.quantity,
+        available: i.inStock ?? 0,
+        reason: i.isOutOfStock ? 'out_of_stock' : 'insufficient_stock',
+        message: i.stockMessage,
+      }));
+    return {
+      valid: issues.length === 0,
+      issues,
+      items: cart.items,
     };
   },
 
@@ -465,9 +495,16 @@ export const customerService = {
       quantity: rawQuantity === undefined ? 1 : Number(rawQuantity),
     });
 
-    const product = await Product.findById(productId).select('status minOrderQuantity availableQuantity name').lean();
+    const product = await Product.findById(productId)
+      .select('status minOrderQuantity availableQuantity reservedQuantity unit name')
+      .lean();
     if (!product || product.status !== 'active') {
       throw new AppError('Product not found or currently unavailable', 404);
+    }
+
+    const availableStock = Math.max(0, (product.availableQuantity ?? 0) - (product.reservedQuantity ?? 0));
+    if (availableStock <= 0) {
+      throw new AppError(`${product.name || 'Product'} is currently out of stock`, 400);
     }
 
     const user = await User.findById(customerId);
@@ -479,6 +516,12 @@ export const customerService = {
     const minQty = Math.max(1, product.minOrderQuantity || 1);
     if (nextQty < minQty) {
       throw new AppError(`Minimum order quantity for ${product.name || 'this item'} is ${minQty}`, 400);
+    }
+    if (nextQty > availableStock) {
+      throw new AppError(
+        `Only ${availableStock} ${product.unit || 'unit(s)'} available in stock for ${product.name || 'this item'}`,
+        400
+      );
     }
     if (nextQty > 50) {
       throw new AppError('Maximum 50 units per item allowed in cart', 400);
@@ -507,13 +550,25 @@ export const customerService = {
     if (parsed.quantity <= 0) {
       user.cart = user.cart.filter((i) => i.productId.toString() !== parsed.productId);
     } else {
-      const product = await Product.findById(parsed.productId).select('status minOrderQuantity name').lean();
+      const product = await Product.findById(parsed.productId)
+        .select('status minOrderQuantity availableQuantity reservedQuantity unit name')
+        .lean();
       if (!product || product.status !== 'active') {
         throw new AppError('Product not found or currently unavailable', 404);
+      }
+      const availableStock = Math.max(0, (product.availableQuantity ?? 0) - (product.reservedQuantity ?? 0));
+      if (availableStock <= 0) {
+        throw new AppError(`${product.name || 'Product'} is currently out of stock`, 400);
       }
       const minQty = Math.max(1, product.minOrderQuantity || 1);
       if (parsed.quantity < minQty) {
         throw new AppError(`Minimum order quantity for ${product.name || 'this item'} is ${minQty}`, 400);
+      }
+      if (parsed.quantity > availableStock) {
+        throw new AppError(
+          `Only ${availableStock} ${product.unit || 'unit(s)'} available in stock for ${product.name || 'this item'}`,
+          400
+        );
       }
       const item = user.cart.find((i) => i.productId.toString() === parsed.productId);
       if (!item) {

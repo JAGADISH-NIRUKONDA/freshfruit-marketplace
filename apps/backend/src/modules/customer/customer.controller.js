@@ -59,6 +59,15 @@ export const customerController = {
     }
   },
 
+  async validateCartStock(req, res, next) {
+    try {
+      const data = await customerService.validateCartStock(req.user._id);
+      return successResponse(res, { statusCode: 200, message: 'Cart stock validated', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async addToCart(req, res, next) {
     try {
       const data = await customerService.addToCart(req.user._id, req.body.productId, req.body.quantity);
