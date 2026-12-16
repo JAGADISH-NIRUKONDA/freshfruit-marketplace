@@ -20,6 +20,11 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState('newest');
+  const [period, setPeriod] = useState('all');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ total: 0, page: 1, pages: 1 });
+  const [summary, setSummary] = useState(null);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [isTrackingOpen, setIsTrackingOpen] = useState(false);
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
@@ -31,8 +36,14 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
       const data = await customerApi.getOrders({
         status: activeTab === 'all' ? undefined : activeTab,
         search: searchQuery,
+        sort: sortBy,
+        period,
+        page,
+        limit: 8,
       });
       setOrders(data?.orders || []);
+      if (data?.pagination) setPagination(data.pagination);
+      if (data?.summary) setSummary(data.summary);
     } catch (err) {
       console.error('Failed to fetch orders:', err);
     } finally {
@@ -41,8 +52,12 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
   };
 
   useEffect(() => {
+    setPage(1);
+  }, [activeTab, searchQuery, sortBy, period]);
+
+  useEffect(() => {
     fetchOrders();
-  }, [activeTab, searchQuery]);
+  }, [activeTab, searchQuery, sortBy, period, page]);
 
   const handleCancel = async (orderId) => {
     if (!window.confirm('Are you sure you want to cancel this order?')) return;
@@ -103,17 +118,55 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
             </p>
           </div>
 
-          <div className="relative w-full sm:w-64">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by order # or item..."
-              className="w-full pl-10 pr-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs focus:outline-none focus:border-emerald-600 focus:bg-white transition"
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-56">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search by order # or item..."
+                className="w-full pl-10 pr-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs focus:outline-none focus:border-emerald-600 focus:bg-white transition"
+              />
+            </div>
+            <select
+              value={period}
+              onChange={(e) => setPeriod(e.target.value)}
+              className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs font-bold text-stone-700 focus:outline-none focus:border-emerald-600 cursor-pointer"
+            >
+              <option value="all">All Time</option>
+              <option value="30d">Last 30 Days</option>
+              <option value="6m">Last 6 Months</option>
+            </select>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs font-bold text-stone-700 focus:outline-none focus:border-emerald-600 cursor-pointer"
+            >
+              <option value="newest">Newest First</option>
+              <option value="oldest">Oldest First</option>
+              <option value="amount_desc">Amount: High to Low</option>
+              <option value="amount_asc">Amount: Low to High</option>
+            </select>
           </div>
         </div>
+
+        {summary && (
+          <div className="grid grid-cols-3 gap-3 pt-1">
+            <div className="rounded-2xl bg-[#f4f8f5] px-4 py-2.5 border border-emerald-100">
+              <p className="text-[10px] font-bold uppercase text-stone-500">Total Orders</p>
+              <p className="text-base font-black text-stone-900">{summary.totalOrders}</p>
+            </div>
+            <div className="rounded-2xl bg-[#f4f8f5] px-4 py-2.5 border border-emerald-100">
+              <p className="text-[10px] font-bold uppercase text-stone-500">Delivered</p>
+              <p className="text-base font-black text-emerald-700">{summary.delivered}</p>
+            </div>
+            <div className="rounded-2xl bg-[#f4f8f5] px-4 py-2.5 border border-emerald-100">
+              <p className="text-[10px] font-bold uppercase text-stone-500">Total Spent</p>
+              <p className="text-base font-black text-[#0a3d24]">₹{summary.totalSpent}</p>
+            </div>
+          </div>
+        )}
 
         {/* Tab Filters */}
         <div className="flex items-center gap-2 border-b border-stone-100 pb-2">
@@ -265,6 +318,32 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {!loading && pagination.pages > 1 && (
+        <div className="bg-white rounded-2xl border border-stone-200/80 px-4 py-3 flex items-center justify-between text-xs">
+          <span className="text-stone-500 font-semibold">
+            Page {pagination.page} of {pagination.pages} ({pagination.total} orders)
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-3 py-1.5 rounded-xl border border-stone-200 font-bold text-stone-700 hover:bg-stone-50 disabled:opacity-40 cursor-pointer"
+            >
+              Prev
+            </button>
+            <button
+              type="button"
+              disabled={page >= pagination.pages}
+              onClick={() => setPage((p) => Math.min(pagination.pages, p + 1))}
+              className="px-3 py-1.5 rounded-xl border border-stone-200 font-bold text-stone-700 hover:bg-stone-50 disabled:opacity-40 cursor-pointer"
+            >
+              Next
+            </button>
+          </div>
         </div>
       )}
 

@@ -24,6 +24,8 @@ export const customerApi = {
     const params = new URLSearchParams();
     if (query.status && query.status !== 'all') params.append('status', query.status);
     if (query.search) params.append('search', query.search);
+    if (query.sort) params.append('sort', query.sort);
+    if (query.period && query.period !== 'all') params.append('period', query.period);
     if (query.page) params.append('page', query.page);
     if (query.limit) params.append('limit', query.limit);
 

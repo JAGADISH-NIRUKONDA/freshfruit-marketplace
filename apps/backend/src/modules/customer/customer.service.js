@@ -18,6 +18,7 @@ import { AppError } from '../../utils/response.js';
 import { calculateCartTotals } from './cartPricing.js';
 import { calculateDeliveryFee } from './deliveryFee.js';
 import { runOrderTransaction } from './orderTransaction.js';
+import { buildOrderHistoryQuery } from './orderHistory.js';
 import { Order } from '../admin/models/order.model.js';
 import { Product } from '../admin/models/product.model.js';
 import { Review, Coupon, SupportTicket, Notification, PlatformSettings } from '../admin/models/platform.model.js';
@@ -203,40 +204,45 @@ export const customerService = {
 
   // 2. Orders Management
   async getOrders(customerId, query = {}) {
-    const { status, page = 1, limit = 10, search = '' } = query;
-    const filter = { customerId };
+    const { filter, sortOption, page, limit, skip } = buildOrderHistoryQuery(customerId, query);
 
-    if (status && status !== 'all') {
-      if (status === 'active') {
-        filter.status = { $in: ['pending', 'processing', 'accepted', 'dispatched', 'in_transit'] };
-      } else {
-        filter.status = status;
-      }
+    const [orders, total, summaryAgg] = await Promise.all([
+      Order.find(filter).sort(sortOption).skip(skip).limit(limit).lean(),
+      Order.countDocuments(filter),
+      Order.aggregate([
+        { $match: { customerId: new mongoose.Types.ObjectId(customerId) } },
+        {
+          $group: {
+            _id: '$status',
+            count: { $sum: 1 },
+            spent: { $sum: { $cond: [{ $ne: ['$status', 'cancelled'] }, '$totalAmount', 0] } },
+          },
+        },
+      ]).catch(() => []),
+    ]);
+
+    const statusCounts = {};
+    let totalOrdersAll = 0;
+    let totalSpentAll = 0;
+    for (const row of summaryAgg || []) {
+      statusCounts[row._id] = row.count;
+      totalOrdersAll += row.count;
+      totalSpentAll += row.spent || 0;
     }
-
-    if (search) {
-      filter.$or = [
-        { orderNumber: { $regex: search, $options: 'i' } },
-        { 'items.productName': { $regex: search, $options: 'i' } },
-      ];
-    }
-
-    const skip = (parseInt(page, 10) - 1) * parseInt(limit, 10);
-    const orders = await Order.find(filter)
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(parseInt(limit, 10))
-      .lean();
-
-    const total = await Order.countDocuments(filter);
 
     return {
       orders,
+      summary: {
+        totalOrders: totalOrdersAll,
+        totalSpent: Math.round(totalSpentAll),
+        delivered: statusCounts.delivered || 0,
+        cancelled: statusCounts.cancelled || 0,
+      },
       pagination: {
         total,
-        page: parseInt(page, 10),
-        limit: parseInt(limit, 10),
-        pages: Math.ceil(total / parseInt(limit, 10)) || 1,
+        page,
+        limit,
+        pages: Math.ceil(total / limit) || 1,
       },
     };
   },
