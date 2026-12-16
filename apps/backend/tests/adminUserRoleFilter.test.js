@@ -2,21 +2,41 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ROLE_VALUES } from '../src/constants/roles.js';
 
-function isValidRoleFilter(role) {
-  if (!role || role === 'all') return true;
-  return ROLE_VALUES.includes(role);
+function validateRoleFilter(role) {
+  if (role === undefined) return undefined;
+  if (typeof role !== 'string' || !role.trim()) {
+    const err = new Error('Invalid role filter');
+    err.statusCode = 400;
+    throw err;
+  }
+  const normalizedRole = role.trim();
+  if (normalizedRole === 'all') return undefined;
+  if (!ROLE_VALUES.includes(normalizedRole)) {
+    const err = new Error('Invalid role filter');
+    err.statusCode = 400;
+    throw err;
+  }
+  return normalizedRole;
 }
 
-describe('Admin User Role Filter', () => {
-  it('accepts all supported application roles and "all"', () => {
-    assert.equal(isValidRoleFilter('all'), true);
+describe('Admin User Role Filter Validation', () => {
+  it('accepts each supported role and "all"', () => {
+    assert.equal(validateRoleFilter('all'), undefined);
     for (const role of ROLE_VALUES) {
-      assert.equal(isValidRoleFilter(role), true);
+      assert.equal(validateRoleFilter(role), role);
     }
   });
 
-  it('rejects unsupported role values', () => {
-    assert.equal(isValidRoleFilter('superadmin'), false);
-    assert.equal(isValidRoleFilter('guest'), false);
+  it('allows missing role parameter', () => {
+    assert.equal(validateRoleFilter(undefined), undefined);
+  });
+
+  it('rejects invalid, empty, whitespace, and repeated (array) role values with 400', () => {
+    for (const bad of ['superadmin', '', '   ', ['admin', 'seller']]) {
+      assert.throws(
+        () => validateRoleFilter(bad),
+        (err) => err.statusCode === 400
+      );
+    }
   });
 });
