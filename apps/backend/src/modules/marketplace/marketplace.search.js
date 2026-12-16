@@ -95,3 +95,40 @@ export async function resolveCategoryFilter(category, CategoryModel) {
   }
   return { matched: true, filter: { categoryId: catDoc._id }, categoryDoc: catDoc };
 }
+
+const SORT_PRESETS = {
+  rating: { rating: -1, createdAt: -1, _id: 1 },
+  price_asc: { price: 1, _id: 1 },
+  price_low: { price: 1, _id: 1 },
+  price_desc: { price: -1, _id: 1 },
+  price_high: { price: -1, _id: 1 },
+  newest: { createdAt: -1, _id: 1 },
+  popular: { totalSold: -1, rating: -1, _id: 1 },
+  name_asc: { name: 1, _id: 1 },
+  name_desc: { name: -1, _id: 1 },
+};
+
+export function resolveSortAndPagination({ sort = 'rating', page = 1, limit = 12 } = {}) {
+  const sortOption = SORT_PRESETS[sort] || SORT_PRESETS.rating;
+  const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 12, 1), 50);
+  const parsedPage = Math.max(parseInt(page, 10) || 1, 1);
+  const skip = (parsedPage - 1) * parsedLimit;
+
+  return {
+    sortOption,
+    page: parsedPage,
+    limit: parsedLimit,
+    skip,
+    buildMeta(total) {
+      const totalPages = Math.ceil(total / parsedLimit);
+      return {
+        total,
+        page: parsedPage,
+        limit: parsedLimit,
+        totalPages,
+        hasNextPage: parsedPage < totalPages,
+        hasPrevPage: parsedPage > 1 && totalPages > 0,
+      };
+    },
+  };
+}
