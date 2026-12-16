@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { ROLES, ROLE_VALUES } from '../../constants/roles.js';
 import bcrypt from 'bcryptjs';
 
 const userSchema = new mongoose.Schema(
@@ -26,10 +27,10 @@ const userSchema = new mongoose.Schema(
     role: {
       type: String,
       enum: {
-        values: ['customer', 'seller', 'admin', 'delivery_partner', 'support_agent'],
+        values: ROLE_VALUES,
         message: '{VALUE} is not a valid role',
       },
-      default: 'customer',
+      default: ROLES.CUSTOMER,
     },
     phone: {
       type: String,
