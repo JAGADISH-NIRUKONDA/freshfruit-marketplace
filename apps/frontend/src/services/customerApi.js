@@ -99,6 +99,17 @@ export const customerApi = {
     return json.data;
   },
 
+  async requestReturnRefund(orderId, payload) {
+    const res = await fetch(`${API_BASE}/customer/orders/${orderId}/return-refund`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to submit return/refund request');
+    return json.data;
+  },
+
   // 3. Cart Management
   async getCart() {
     const res = await fetch(`${API_BASE}/customer/cart`, {

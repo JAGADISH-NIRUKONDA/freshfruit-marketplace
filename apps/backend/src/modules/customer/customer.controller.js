@@ -76,6 +76,15 @@ export const customerController = {
     }
   },
 
+  async requestReturnRefund(req, res, next) {
+    try {
+      const data = await customerService.requestReturnRefund(req.user._id, req.params.id, req.body);
+      return successResponse(res, { statusCode: 200, message: 'Return and refund request submitted', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   // Cart
   async getCart(req, res, next) {
     try {

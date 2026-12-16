@@ -34,6 +34,13 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
   const [cancelTargetOrder, setCancelTargetOrder] = useState(null);
   const [cancelReason, setCancelReason] = useState('Ordered by mistake');
   const [cancelNote, setCancelNote] = useState('');
+  const [returnTargetOrder, setReturnTargetOrder] = useState(null);
+  const [returnForm, setReturnForm] = useState({
+    reason: 'Damaged or bruised produce',
+    resolution: 'refund',
+    note: '',
+  });
+  const [submittingReturn, setSubmittingReturn] = useState(false);
   const [orderBanner, setOrderBanner] = useState(null);
 
   const fetchOrders = async () => {
@@ -102,6 +109,27 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
     }
   };
 
+  const handleConfirmReturn = async (e) => {
+    e.preventDefault();
+    if (!returnTargetOrder) return;
+    setSubmittingReturn(true);
+    setOrderBanner(null);
+    try {
+      await customerApi.requestReturnRefund(returnTargetOrder._id, returnForm);
+      setOrderBanner({
+        type: 'success',
+        text: `Return/${returnForm.resolution} request submitted for Order #${returnTargetOrder.orderNumber}.`,
+      });
+      setReturnTargetOrder(null);
+      setReturnForm({ reason: 'Damaged or bruised produce', resolution: 'refund', note: '' });
+      await fetchOrders();
+    } catch (err) {
+      setOrderBanner({ type: 'error', text: err.message || 'Failed to submit return request' });
+    } finally {
+      setSubmittingReturn(false);
+    }
+  };
+
   const getStatusBadge = (status) => {
     switch (status?.toLowerCase()) {
       case 'delivered':
@@ -124,6 +152,13 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
           <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800">
             <XCircle className="w-3 h-3" />
             <span>Cancelled</span>
+          </span>
+        );
+      case 'returned':
+        return (
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+            <RotateCcw className="w-3 h-3" />
+            <span>Return / Refund Requested</span>
           </span>
         );
       default:
@@ -352,6 +387,18 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
                       </button>
                     )}
 
+                    {order.status === 'delivered' && (
+                      <button
+                        onClick={() => {
+                          setReturnTargetOrder(order);
+                          setReturnForm({ reason: 'Damaged or bruised produce', resolution: 'refund', note: '' });
+                        }}
+                        className="px-3.5 py-1.5 rounded-xl border border-amber-200 text-amber-700 hover:bg-amber-50 text-xs font-bold transition cursor-pointer"
+                      >
+                        Return / Refund
+                      </button>
+                    )}
+
                     <button
                       onClick={() => onReorder && onReorder(order)}
                       className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#0a3d24] hover:bg-[#072c1a] text-white text-xs font-bold shadow-xs transition cursor-pointer"
@@ -390,6 +437,101 @@ export default function MyOrdersView({ onReorder, onNavigateTab }) {
               Next
             </button>
           </div>
+        </div>
+      )}
+
+      {/* RETURN & REFUND REQUEST MODAL */}
+      {returnTargetOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <form
+            onSubmit={handleConfirmReturn}
+            className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl relative"
+          >
+            <button
+              type="button"
+              onClick={() => setReturnTargetOrder(null)}
+              className="absolute top-5 right-5 text-stone-400 hover:text-stone-700 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <div>
+              <span className="text-[10px] font-bold text-amber-700 uppercase tracking-widest">
+                Freshness Guarantee · Return & Refund
+              </span>
+              <h3 className="text-lg font-black text-stone-900">
+                Order #{returnTargetOrder.orderNumber}
+              </h3>
+              <p className="text-xs text-stone-500 mt-0.5">
+                Eligible refund amount: <span className="font-bold text-[#0a3d24]">₹{returnTargetOrder.totalAmount}</span>
+              </p>
+            </div>
+
+            <div className="space-y-1.5 text-xs">
+              <label className="block font-bold text-stone-700">Issue / Reason *</label>
+              <select
+                value={returnForm.reason}
+                onChange={(e) => setReturnForm((f) => ({ ...f, reason: e.target.value }))}
+                className="w-full px-3 py-2.5 rounded-xl border border-stone-200 bg-stone-50 focus:outline-none focus:border-emerald-600"
+              >
+                <option value="Damaged or bruised produce">Damaged or bruised produce</option>
+                <option value="Spoiled or overripe upon delivery">Spoiled or overripe upon delivery</option>
+                <option value="Missing or incorrect item">Missing or incorrect item</option>
+                <option value="Quality below expectations">Quality below expectations</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5 text-xs">
+              <label className="block font-bold text-stone-700">Preferred Resolution</label>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { id: 'refund', label: 'Full Refund' },
+                  { id: 'replacement', label: 'Fresh Replacement' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setReturnForm((f) => ({ ...f, resolution: opt.id }))}
+                    className={`py-2 rounded-xl border font-bold cursor-pointer transition ${
+                      returnForm.resolution === opt.id
+                        ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                        : 'border-stone-200 text-stone-600 hover:bg-stone-50'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1 text-xs">
+              <label className="block font-bold text-stone-700">Details (Optional)</label>
+              <textarea
+                rows={2}
+                maxLength={400}
+                value={returnForm.note}
+                onChange={(e) => setReturnForm((f) => ({ ...f, note: e.target.value }))}
+                placeholder="Describe affected items or quantity..."
+                className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 focus:outline-none focus:border-emerald-600 resize-none"
+              />
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setReturnTargetOrder(null)}
+                className="flex-1 py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-600 hover:bg-stone-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submittingReturn}
+                className="flex-1 py-2.5 rounded-xl bg-[#0a3d24] text-white text-xs font-bold hover:bg-emerald-900 disabled:opacity-60 cursor-pointer"
+              >
+                {submittingReturn ? 'Submitting...' : 'Submit Request'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
