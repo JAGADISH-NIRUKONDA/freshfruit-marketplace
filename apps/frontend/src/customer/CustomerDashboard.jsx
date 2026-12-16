@@ -34,6 +34,7 @@ import ReviewsView from './views/ReviewsView';
 import OffersView from './views/OffersView';
 import NotificationsView from './views/NotificationsView';
 import HelpSupportView from './views/HelpSupportView';
+import ProfileView from './views/ProfileView';
 
 export default function CustomerDashboard({
   customerUser,
@@ -50,6 +51,7 @@ export default function CustomerDashboard({
   const [activeTab, setActiveTab] = useState(initialTab);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [statsData, setStatsData] = useState(null);
+  const [profileUser, setProfileUser] = useState(customerUser);
   const [headerSearch, setHeaderSearch] = useState('');
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
 
@@ -70,7 +72,7 @@ export default function CustomerDashboard({
   }, []);
 
   const customerName =
-    customerUser?.name?.split(' ')[0] || statsData?.customer?.name?.split(' ')[0] || 'Jagadish';
+    profileUser?.name?.split(' ')[0] || statsData?.customer?.name?.split(' ')[0] || 'Jagadish';
 
   // Live cart count calculation
   const totalCartCount =
@@ -100,6 +102,7 @@ export default function CustomerDashboard({
     { id: 'offers', label: 'Offers', icon: Tag },
     { id: 'notifications', label: 'Notifications', icon: Bell, dot: true },
     { id: 'support', label: 'Help & Support', icon: Headphones },
+    { id: 'profile', label: 'Profile', icon: User },
   ];
 
   return (
@@ -410,11 +413,20 @@ export default function CustomerDashboard({
               {userDropdownOpen && (
                 <div className="absolute right-0 mt-2 w-48 bg-white rounded-2xl shadow-xl border border-stone-100 p-2 z-50 text-xs text-left animate-in fade-in slide-in-from-top-2 duration-150">
                   <div className="px-3 py-2 border-b border-stone-100 mb-1">
-                    <p className="font-bold text-stone-900">{customerUser?.name || 'Jagadish'}</p>
+                    <p className="font-bold text-stone-900">{profileUser?.name || 'Jagadish'}</p>
                     <p className="text-[10px] text-stone-400 truncate">
-                      {customerUser?.email || 'customer@freshfruit.demo'}
+                      {profileUser?.email || 'customer@freshfruit.demo'}
                     </p>
                   </div>
+                  <button
+                    onClick={() => {
+                      setActiveTab('profile');
+                      setUserDropdownOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-stone-50 font-semibold cursor-pointer"
+                  >
+                    Profile Settings
+                  </button>
                   <button
                     onClick={() => {
                       setActiveTab('orders');
@@ -542,6 +554,16 @@ export default function CustomerDashboard({
           {activeTab === 'notifications' && <NotificationsView />}
 
           {activeTab === 'support' && <HelpSupportView />}
+
+          {activeTab === 'profile' && (
+            <ProfileView
+              customerUser={profileUser}
+              onProfileUpdated={(updated) => {
+                setProfileUser((prev) => ({ ...(prev || {}), ...updated }));
+                refreshStats();
+              }}
+            />
+          )}
         </main>
       </div>
     </div>

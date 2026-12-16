@@ -301,7 +301,11 @@ export const customerApi = {
       body: JSON.stringify(profileData),
     });
     const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Failed to update profile');
+    if (!res.ok) {
+      const err = new Error(json.message || 'Failed to update profile');
+      err.errors = json.errors || [];
+      throw err;
+    }
     return json.data;
   },
 

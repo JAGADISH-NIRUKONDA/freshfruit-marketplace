@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { User } from '../auth/user.model.js';
+import { updateProfileSchema } from './customer.validation.js';
+import { AppError } from '../../utils/response.js';
 import { Order } from '../admin/models/order.model.js';
 import { Product } from '../admin/models/product.model.js';
 import { Review, Coupon, SupportTicket, Notification } from '../admin/models/platform.model.js';
@@ -810,13 +812,15 @@ export const customerService = {
   },
 
   async updateProfile(customerId, updateData) {
-    const allowed = ['name', 'phone', 'avatar'];
-    const update = {};
-    for (const key of allowed) {
-      if (updateData[key] !== undefined) update[key] = updateData[key];
-    }
+    const validated = updateProfileSchema.parse(updateData);
 
-    const user = await User.findByIdAndUpdate(customerId, { $set: update }, { new: true }).select('-passwordHash');
+    const user = await User.findByIdAndUpdate(
+      customerId,
+      { $set: validated },
+      { new: true, runValidators: true }
+    ).select('-passwordHash');
+
+    if (!user) throw new AppError('Customer not found', 404);
     return user;
   },
 
