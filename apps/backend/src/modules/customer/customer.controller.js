@@ -31,6 +31,15 @@ export const customerController = {
     }
   },
 
+  async validateCheckout(req, res, next) {
+    try {
+      const data = await customerService.validateCheckout(req.user._id, req.body || {});
+      return successResponse(res, { statusCode: 200, message: 'Checkout validated', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async createOrder(req, res, next) {
     try {
       const data = await customerService.createOrder(req.user._id, req.body);

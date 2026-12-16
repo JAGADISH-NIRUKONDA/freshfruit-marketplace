@@ -30,6 +30,20 @@ export default function CartCheckoutView({
   const [serverTotals, setServerTotals] = useState(null);
   const [addresses, setAddresses] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState(null);
+  const [useCustomAddress, setUseCustomAddress] = useState(false);
+  const [customAddress, setCustomAddress] = useState({
+    label: 'Home',
+    recipientName: '',
+    phone: '',
+    street: '',
+    city: '',
+    state: '',
+    pincode: '',
+    landmark: '',
+  });
+  const [deliverySlot, setDeliverySlot] = useState('anytime');
+  const [deliveryNotes, setDeliveryNotes] = useState('');
+  const [checkoutError, setCheckoutError] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cod');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderCompleted, setOrderCompleted] = useState(null);
@@ -118,20 +132,33 @@ export default function CartCheckoutView({
     }
   };
 
+  const validateSelectedAddress = (addr) => {
+    if (!addr) return 'Please select or enter a delivery address.';
+    if (!addr.recipientName || addr.recipientName.trim().length < 2) return 'Recipient name is required.';
+    if (!addr.phone || !/^\+?[0-9][0-9\s-]{8,16}[0-9]$/.test(addr.phone.trim())) return 'Valid delivery phone number is required.';
+    if (!addr.street || addr.street.trim().length < 5) return 'Street address (min 5 chars) is required.';
+    if (!addr.city || addr.city.trim().length < 2) return 'Delivery city is required.';
+    if (!addr.state || addr.state.trim().length < 2) return 'Delivery state is required.';
+    if (!addr.pincode || !/^[A-Za-z0-9\s-]{4,10}$/.test(addr.pincode.trim())) return 'Valid 4–10 char pincode is required.';
+    return null;
+  };
+
   const handlePlaceOrder = async () => {
     if (cartItems.length === 0) return;
+    setCheckoutError('');
+
+    const selectedAddr = useCustomAddress || addresses.length === 0
+      ? customAddress
+      : addresses.find((a) => a._id === selectedAddressId);
+
+    const addrErr = validateSelectedAddress(selectedAddr);
+    if (addrErr) {
+      setCheckoutError(addrErr);
+      return;
+    }
+
     setIsSubmitting(true);
-
     try {
-      const selectedAddr = addresses.find((a) => a._id === selectedAddressId) || {
-        recipientName: 'Jagadish',
-        phone: '+91 98000 00003',
-        street: '12 Farm Orchard Road',
-        city: 'Shimla',
-        state: 'Himachal Pradesh',
-        pincode: '171001',
-      };
-
       const orderData = {
         items: cartItems.map((item) => ({
           productId: item.productId || item.id || item._id,
@@ -140,16 +167,27 @@ export default function CartCheckoutView({
           unit: item.unit || 'kg',
           quantity: item.quantity || 1,
         })),
-        deliveryAddress: selectedAddr,
+        deliveryAddress: {
+          label: selectedAddr.label || 'Home',
+          recipientName: selectedAddr.recipientName.trim(),
+          phone: selectedAddr.phone.trim(),
+          street: selectedAddr.street.trim(),
+          city: selectedAddr.city.trim(),
+          state: selectedAddr.state.trim(),
+          pincode: selectedAddr.pincode.trim(),
+          landmark: selectedAddr.landmark?.trim() || '',
+        },
         paymentMethod,
+        deliverySlot,
         couponCode: appliedCoupon,
+        notes: deliveryNotes.trim(),
       };
 
       const created = await customerApi.createOrder(orderData);
       setOrderCompleted(created);
       if (onOrderSuccess) onOrderSuccess(created);
     } catch (err) {
-      alert(err.message || 'Failed to place order');
+      setCheckoutError(err.message || 'Failed to place order');
     } finally {
       setIsSubmitting(false);
     }
@@ -324,10 +362,63 @@ export default function CartCheckoutView({
                 </button>
               </div>
 
-              {addresses.length === 0 ? (
-                <div className="p-3 rounded-2xl bg-stone-50 border border-stone-200 text-xs text-stone-600">
-                  <p className="font-bold text-stone-800">Primary Delivery Address (Default)</p>
-                  <p>12 Farm Orchard Road, Shimla, Himachal Pradesh - 171001</p>
+              {addresses.length === 0 || useCustomAddress ? (
+                <div className="space-y-2.5 text-xs">
+                  {addresses.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setUseCustomAddress(false)}
+                      className="text-emerald-700 font-bold hover:underline cursor-pointer"
+                    >
+                      ← Use saved address
+                    </button>
+                  )}
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Recipient Name *"
+                      value={customAddress.recipientName}
+                      onChange={(e) => setCustomAddress((a) => ({ ...a, recipientName: e.target.value }))}
+                      className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:border-emerald-600"
+                    />
+                    <input
+                      type="tel"
+                      placeholder="Phone Number *"
+                      value={customAddress.phone}
+                      onChange={(e) => setCustomAddress((a) => ({ ...a, phone: e.target.value }))}
+                      className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Street Address *"
+                    value={customAddress.street}
+                    onChange={(e) => setCustomAddress((a) => ({ ...a, street: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:border-emerald-600"
+                  />
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      placeholder="City *"
+                      value={customAddress.city}
+                      onChange={(e) => setCustomAddress((a) => ({ ...a, city: e.target.value }))}
+                      className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:border-emerald-600"
+                    />
+                    <input
+                      type="text"
+                      placeholder="State *"
+                      value={customAddress.state}
+                      onChange={(e) => setCustomAddress((a) => ({ ...a, state: e.target.value }))}
+                      className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:border-emerald-600"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Pincode *"
+                      value={customAddress.pincode}
+                      onChange={(e) => setCustomAddress((a) => ({ ...a, pincode: e.target.value }))}
+                      className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -368,8 +459,42 @@ export default function CartCheckoutView({
                       </p>
                     </label>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => setUseCustomAddress(true)}
+                    className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer pt-1"
+                  >
+                    + Deliver to a different address
+                  </button>
                 </div>
               )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-stone-100 text-xs">
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-600 mb-1">Delivery Slot</label>
+                  <select
+                    value={deliverySlot}
+                    onChange={(e) => setDeliverySlot(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:border-emerald-600"
+                  >
+                    <option value="anytime">Anytime</option>
+                    <option value="morning">Morning (7–11 AM)</option>
+                    <option value="afternoon">Afternoon (12–4 PM)</option>
+                    <option value="evening">Evening (5–9 PM)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-600 mb-1">Delivery Notes</label>
+                  <input
+                    type="text"
+                    maxLength={300}
+                    placeholder="Gate code, call on arrival..."
+                    value={deliveryNotes}
+                    onChange={(e) => setDeliveryNotes(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+              </div>
             </div>
 
             {/* Payment Method Selection */}
@@ -472,6 +597,12 @@ export default function CartCheckoutView({
                   <span className="text-xl text-[#0a3d24]">₹{grandTotal}</span>
                 </div>
               </div>
+
+              {checkoutError && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+                  {checkoutError}
+                </div>
+              )}
 
               {/* Place Order CTA */}
               <button

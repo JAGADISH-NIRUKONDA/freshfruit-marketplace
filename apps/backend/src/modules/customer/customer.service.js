@@ -11,6 +11,8 @@ import {
   updateNotificationPreferencesSchema,
   cartItemSchema,
   updateCartQuantitySchema,
+  checkoutDeliveryAddressSchema,
+  checkoutOrderSchema,
 } from './customer.validation.js';
 import { AppError } from '../../utils/response.js';
 import { calculateCartTotals } from './cartPricing.js';
@@ -302,14 +304,41 @@ export const customerService = {
     return order;
   },
 
-  async createOrder(customerId, data) {
-    const user = await User.findById(customerId);
-    if (!user) throw new Error('Customer not found');
+  async validateCheckout(customerId, data = {}) {
+    const validatedAddress = checkoutDeliveryAddressSchema.parse(data.deliveryAddress || {});
+    const stockCheck = await this.validateCartStock(customerId);
+    const pricing = await this.recalculateCart(customerId, {
+      couponCode: data.couponCode || '',
+    });
 
-    const { items, deliveryAddress, paymentMethod = 'cod', couponCode = '', notes = '' } = data;
-    if (!items || items.length === 0) {
-      throw new Error('Order must contain at least one item');
+    if (!pricing.items || pricing.items.length === 0) {
+      throw new AppError('Your cart is empty', 400);
     }
+    if (!stockCheck.valid) {
+      throw new AppError(stockCheck.issues[0]?.message || 'Some items in cart are out of stock', 400);
+    }
+
+    return {
+      valid: true,
+      deliveryAddress: validatedAddress,
+      pricing,
+    };
+  },
+
+  async createOrder(customerId, data) {
+    const validated = checkoutOrderSchema.parse({
+      ...data,
+      items: (data?.items || []).map((i) => ({
+        ...i,
+        productId: i.productId ? String(i.productId) : '',
+        quantity: Number(i.quantity) || 1,
+      })),
+    });
+
+    const user = await User.findById(customerId);
+    if (!user) throw new AppError('Customer not found', 404);
+
+    const { items, deliveryAddress, paymentMethod, deliverySlot, couponCode, notes } = validated;
 
     // Calculate subtotal
     let subtotal = 0;
