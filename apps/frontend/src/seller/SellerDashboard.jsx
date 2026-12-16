@@ -106,15 +106,10 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
     image: '',
   });
 
-  // Profile Form State
-  const [profileForm, setProfileForm] = useState({
-    farmName: '',
-    bio: '',
-    city: '',
-    state: '',
-    phone: '',
-    certifications: '',
-  });
+  const [owner, setOwner] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [profileError, setProfileError] = useState('');
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -135,14 +130,7 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
       if (statsData) setStats(statsData);
       if (profileData) {
         setProfile(profileData.profile);
-        setProfileForm({
-          farmName: profileData.profile.farmName || '',
-          bio: profileData.profile.bio || '',
-          city: profileData.profile.farmAddress?.city || '',
-          state: profileData.profile.farmAddress?.state || '',
-          phone: profileData.profile.phone || profileData.user?.phone || '',
-          certifications: (profileData.profile.certifications || []).join(', '),
-        });
+        setOwner(profileData.user);
       }
       if (productsData?.products) setProducts(productsData.products);
       if (categoriesData?.length > 0) {
@@ -279,26 +267,44 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
+    const { street, city, state, pincode, certifications, ...fields } = Object.fromEntries(
+      new FormData(e.currentTarget)
+    );
+    setSaving(true);
+    setProfileError('');
     try {
       const updated = await sellerApi.updateProfile({
-        farmName: profileForm.farmName,
-        bio: profileForm.bio,
-        phone: profileForm.phone,
-        farmAddress: {
-          city: profileForm.city,
-          state: profileForm.state,
-        },
-        certifications: profileForm.certifications
+        ...fields,
+        farmAddress: { street, city, state, pincode },
+        certifications: certifications
           .split(',')
-          .map((s) => s.trim())
+          .map((item) => item.trim())
           .filter(Boolean),
       });
-      setProfile(updated.profile || updated);
-      showToast('Orchard profile saved successfully!');
+      setProfile(updated.profile);
+      setOwner(updated.user);
+      setEditing(false);
+      showToast('Seller profile saved successfully!');
     } catch (err) {
-      showToast(err.message || 'Failed to update farm profile');
+      setProfileError(err.message || 'Failed to update seller profile');
+    } finally {
+      setSaving(false);
     }
   };
+
+  const address = profile?.farmAddress;
+  const profileFields = [
+    ['farmName', 'Business name', profile?.farmName],
+    ['name', 'Owner name', owner?.name],
+    ['email', 'Email (used for sign-in)', owner?.email, 'email'],
+    ['phone', 'Phone number', profile?.phone || owner?.phone, 'tel'],
+    ['street', 'Business address', address?.street],
+    ['city', 'City', address?.city],
+    ['state', 'State', address?.state],
+    ['pincode', 'PIN code', address?.pincode],
+    ['bio', 'Business description', profile?.bio, 'textarea'],
+    ['certifications', 'Certifications (comma-separated)', profile?.certifications?.join(', ')],
+  ];
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -757,78 +763,81 @@ export default function SellerDashboard({ sellerUser, onLogout, onExitToMarketpl
         {activeTab === 'profile' && (
           <div className="bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-xs max-w-2xl">
             <h3 className="text-base font-black text-stone-900 tracking-tight mb-1">
-              Farm &amp; Orchard Credentials
+              Seller profile
             </h3>
-            <p className="text-xs text-stone-500 mb-6">
-              Update your public farmer storefront details visible on the marketplace
-            </p>
-
-            <form onSubmit={handleSaveProfile} className="space-y-4 text-xs">
-              <div>
-                <label className="font-bold text-stone-700 block mb-1">Farm / Orchard Name</label>
-                <input
-                  type="text"
-                  value={profileForm.farmName}
-                  onChange={(e) => setProfileForm({ ...profileForm, farmName: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-stone-50/50 text-stone-900 font-medium"
-                />
-              </div>
-
-              <div>
-                <label className="font-bold text-stone-700 block mb-1">Bio / Story</label>
-                <textarea
-                  rows={3}
-                  value={profileForm.bio}
-                  onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-stone-50/50 text-stone-900 font-medium"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-bold text-stone-700 block mb-1">City</label>
-                  <input
-                    type="text"
-                    value={profileForm.city}
-                    onChange={(e) => setProfileForm({ ...profileForm, city: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-stone-50/50 text-stone-900 font-medium"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-stone-700 block mb-1">State</label>
-                  <input
-                    type="text"
-                    value={profileForm.state}
-                    onChange={(e) => setProfileForm({ ...profileForm, state: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-stone-50/50 text-stone-900 font-medium"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="font-bold text-stone-700 block mb-1">
-                  Certifications (comma separated)
-                </label>
-                <input
-                  type="text"
-                  value={profileForm.certifications}
-                  onChange={(e) =>
-                    setProfileForm({ ...profileForm, certifications: e.target.value })
-                  }
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-stone-50/50 text-stone-900 font-medium"
-                />
-              </div>
-
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  className="px-6 py-2.5 rounded-full bg-[#16A34A] hover:bg-[#15803d] text-white font-bold inline-flex items-center gap-2 shadow-xs cursor-pointer"
-                >
-                  <Save className="w-4 h-4" />
-                  <span>Save Profile</span>
+            {loading ? (
+              <p>Loading seller profile...</p>
+            ) : !profile ? (
+              <p role="alert">
+                Could not load your profile.{' '}
+                <button onClick={loadDashboardData} className="underline">
+                  Retry
                 </button>
-              </div>
-            </form>
+              </p>
+            ) : (
+              <form key={String(editing)} onSubmit={handleSaveProfile} className="mt-5 text-sm">
+                <fieldset disabled={saving} className="grid gap-4 sm:grid-cols-2">
+                  {profileFields.map(([name, label, value, type = 'text']) => {
+                    const Field = type === 'textarea' ? 'textarea' : 'input';
+                    return (
+                      <div
+                        key={name}
+                        className={['bio', 'certifications'].includes(name) ? 'sm:col-span-2' : ''}
+                      >
+                        <label
+                          htmlFor={name}
+                          className="block text-xs font-bold text-stone-600 mb-1"
+                        >
+                          {label}
+                        </label>
+                        {editing ? (
+                          <Field
+                            id={name}
+                            name={name}
+                            type={Field === 'input' ? type : undefined}
+                            defaultValue={value || ''}
+                            required={name !== 'certifications'}
+                            className="w-full rounded-xl border border-stone-300 p-2 focus:outline-green-600"
+                          />
+                        ) : (
+                          <p className="whitespace-pre-wrap break-words">
+                            {value || 'Not provided'}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </fieldset>
+                {profileError && (
+                  <p role="alert" className="mt-4 text-red-700">
+                    {profileError}
+                  </p>
+                )}
+                <div className="mt-6 flex gap-4">
+                  <button
+                    type={editing ? 'submit' : 'button'}
+                    disabled={saving}
+                    onClick={editing ? undefined : () => setEditing(true)}
+                    className="px-6 py-2.5 rounded-full bg-[#16A34A] hover:bg-[#15803d] text-white font-bold inline-flex items-center gap-2 disabled:opacity-50"
+                  >
+                    {editing && <Save className="w-4 h-4" />}
+                    {saving ? 'Saving...' : editing ? 'Save profile' : 'Edit profile'}
+                  </button>
+                  {editing && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => {
+                        setEditing(false);
+                        setProfileError('');
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
+              </form>
+            )}
           </div>
         )}
       </div>

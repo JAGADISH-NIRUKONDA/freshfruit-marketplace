@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { z } from 'zod';
 import { User } from '../auth/user.model.js';
 import { Product } from '../admin/models/product.model.js';
 import { Category } from '../admin/models/category.model.js';
@@ -50,37 +51,66 @@ export const getSellerProfile = async (sellerUserId) => {
   };
 };
 
-/**
- * 2. Update Seller / Farmer Profile
- */
-export const updateSellerProfile = async (sellerUserId, data) => {
+const shortText = z.string().trim().min(2).max(100);
+const profileUpdate = z
+  .object({
+    name: shortText,
+    farmName: shortText,
+    email: z.string().trim().email().max(254).toLowerCase(),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^\+?(?:\d[ -]?){9,14}\d$/, 'Enter 10 to 15 digits'),
+    bio: z.string().trim().max(1000),
+    certifications: z.array(z.string().trim().min(1).max(100)).max(20),
+    farmAddress: z
+      .object({
+        street: z.string().trim().min(2).max(250),
+        city: shortText,
+        state: shortText,
+        pincode: z
+          .string()
+          .trim()
+          .regex(/^[1-9]\d{5}$/, 'Enter a valid PIN code'),
+      })
+      .partial()
+      .strict()
+      .refine((address) => Object.keys(address).length > 0),
+  })
+  .partial()
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, 'No profile changes supplied');
+
+export const updateSellerProfile = async (sellerUserId, body) => {
+  const result = profileUpdate.safeParse(body);
+  if (!result.success) {
+    const { path, message } = result.error.issues[0];
+    throw new AppError([path.join('.'), message].filter(Boolean).join(': '), 400);
+  }
+
+  const data = result.data;
   const user = await User.findById(sellerUserId);
-  if (!user) {
-    throw new AppError('Seller account not found', 404);
-  }
+  if (!user) throw new AppError('Seller account not found', 404);
 
-  if (data.name) user.name = data.name.trim();
-  if (data.phone) user.phone = data.phone.trim();
-  await user.save();
+  const profile =
+    (await FarmerProfile.findOne({ userId: sellerUserId })) ||
+    new FarmerProfile({ userId: sellerUserId, farmName: user.name });
 
-  let profile = await FarmerProfile.findOne({ userId: sellerUserId });
-  if (!profile) {
-    profile = new FarmerProfile({ userId: sellerUserId });
+  for (const field of ['name', 'email', 'phone']) {
+    if (data[field] !== undefined) user[field] = data[field];
   }
+  for (const field of ['farmName', 'bio', 'phone', 'certifications']) {
+    if (data[field] !== undefined) profile[field] = data[field];
+  }
+  if (data.farmAddress) Object.assign(profile.farmAddress, data.farmAddress);
 
-  if (data.farmName !== undefined) profile.farmName = data.farmName.trim();
-  if (data.bio !== undefined) profile.bio = data.bio.trim();
-  if (data.phone !== undefined) profile.phone = data.phone.trim();
-  if (data.certifications && Array.isArray(data.certifications)) {
-    profile.certifications = data.certifications;
+  await profile.validate();
+  try {
+    await user.save();
+  } catch (error) {
+    if (error.code === 11000) throw new AppError('Email is already in use', 409);
+    throw error;
   }
-  if (data.farmAddress && typeof data.farmAddress === 'object') {
-    profile.farmAddress = {
-      ...profile.farmAddress,
-      ...data.farmAddress,
-    };
-  }
-
   await profile.save();
 
   return {
