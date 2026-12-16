@@ -58,6 +58,7 @@ router.post('/support/:id/reply', adminController.replySupportTicket);
 router.patch('/support/:id/status', adminController.updateTicketStatus);
 router.get('/notifications', adminController.getNotifications);
 router.post('/notifications', adminController.sendNotification);
+router.patch('/notifications/:id/read', adminController.markNotificationRead);
 
 // 11. System Management & Reports
 router.get('/audit-logs', adminController.getAuditLogs);
