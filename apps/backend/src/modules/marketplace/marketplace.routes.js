@@ -6,7 +6,7 @@ import { Category } from '../admin/models/category.model.js';
 import { FarmerProfile } from '../admin/models/farmerprofile.model.js';
 import { Review } from '../admin/models/platform.model.js';
 import { User } from '../auth/user.model.js';
-import { successResponse, errorResponse } from '../../utils/response.js';
+import { successResponse, AppError } from '../../utils/response.js';
 import {
   buildProductSearchFilter,
   escapeRegex,
@@ -226,12 +226,12 @@ router.get('/products/:id/related', async (req, res, next) => {
   try {
     const { id } = req.params;
     if (!id.match(/^[0-9a-fA-F]{24}$/)) {
-      return errorResponse(res, { statusCode: 400, message: 'Invalid product ID format' });
+      return next(new AppError('Invalid product ID format', 400));
     }
     const visible = await marketplaceFilter();
     const target = await Product.findOne({ _id: id, ...visible }).lean();
     if (!target) {
-      return errorResponse(res, { statusCode: 404, message: 'Product not found' });
+      return next(new AppError('Product not found', 404));
     }
 
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 4, 1), 12);
@@ -283,7 +283,7 @@ router.get('/products/:id', async (req, res, next) => {
   try {
     const { id } = req.params;
     if (!id.match(/^[0-9a-fA-F]{24}$/)) {
-      return errorResponse(res, { statusCode: 400, message: 'Invalid product ID format' });
+      return next(new AppError('Invalid product ID format', 400));
     }
 
     const prod = await Product.findOne({ _id: id, ...await marketplaceFilter() })
@@ -293,7 +293,7 @@ router.get('/products/:id', async (req, res, next) => {
       .lean();
 
     if (!prod) {
-      return errorResponse(res, { statusCode: 404, message: 'Product not found or not active' });
+      return next(new AppError('Product not found or not active', 404));
     }
 
     const farmerProfile = await FarmerProfile.findOne({ userId: prod.sellerId?._id }).lean();
@@ -423,7 +423,7 @@ router.get('/categories/:slug/products', async (req, res, next) => {
     const { slug } = req.params;
     const catResolved = await resolveCategoryFilter(slug, Category);
     if (!catResolved.matched) {
-      return errorResponse(res, { statusCode: 404, message: 'Category not found' });
+      return next(new AppError('Category not found', 404));
     }
 
     const { limit = 20, page = 1, sort = 'rating' } = req.query;
