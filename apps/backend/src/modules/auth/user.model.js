@@ -104,6 +104,12 @@ const userSchema = new mongoose.Schema(
         quantity: { type: Number, default: 1, min: 1 },
       },
     ],
+    recentlyViewed: [
+      {
+        productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' },
+        viewedAt: { type: Date, default: Date.now },
+      },
+    ],
     isVerified: {
       type: Boolean,
       default: true,

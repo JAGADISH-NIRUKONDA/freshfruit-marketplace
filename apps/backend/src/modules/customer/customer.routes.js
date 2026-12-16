@@ -63,4 +63,9 @@ router.get('/preferences', customerController.getPreferences);
 router.put('/preferences', customerController.updatePreferences);
 router.delete('/account', customerController.deleteAccount);
 
+// 11. Recently Viewed Products
+router.get('/recently-viewed', customerController.getRecentlyViewed);
+router.post('/recently-viewed/:productId', customerController.trackRecentlyViewed);
+router.delete('/recently-viewed', customerController.clearRecentlyViewed);
+
 export default router;
