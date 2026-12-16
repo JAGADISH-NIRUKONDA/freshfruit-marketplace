@@ -21,7 +21,7 @@ router.get('/stats', authorize('seller'), sellerController.getStats);
 
 // 3. Product Catalog Management (Scoped to Authenticated Seller)
 router.get('/products', sellerController.getProducts);
-router.post('/products', sellerController.createProduct);
+router.post('/products', authorize('seller'), sellerController.createProduct);
 router.get('/products/:id', sellerController.getProductById);
 router.put('/products/:id', sellerController.updateProduct);
 router.delete('/products/:id', sellerController.deleteProduct);

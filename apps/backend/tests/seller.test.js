@@ -167,7 +167,9 @@ describe('FreshFruit Market Seller & Farmer Experience Suite', () => {
         categoryId: testCategoryId,
         price: 240,
         discountPrice: 220,
-        unit: '1 kg box',
+        unit: 'kg',
+        harvestDate: '2026-12-10',
+        expiryDate: '2026-12-20',
         availableQuantity: 45,
         grade: 'A',
         isOrganic: true,
@@ -176,6 +178,7 @@ describe('FreshFruit Market Seller & Farmer Experience Suite', () => {
     });
     assert.equal(res.status, 201);
     assert.ok(res.body.data.product.id);
+    assert.equal(res.body.data.product.status, 'pending_approval');
     createdProductId = res.body.data.product.id;
     assert.equal(res.body.data.product.name, 'Kinnaur Crisp Red Apples');
   });
