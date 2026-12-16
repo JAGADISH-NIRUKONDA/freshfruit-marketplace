@@ -17,9 +17,13 @@ import {
   Leaf,
   Layers,
   Store,
+  ChevronLeft,
+  ChevronRight,
+  ZoomIn,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { marketplaceApi } from '../services/marketplaceApi';
+import { FALLBACK_PRODUCE_IMAGE, getImageSrcSet, getOptimizedImageUrl } from '../utils/imageOptimizer';
 
 export default function ProductDetailsModal({
   product,
@@ -31,6 +35,7 @@ export default function ProductDetailsModal({
   onOpenFarmerStorefront,
 }) {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [isZoomed, setIsZoomed] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [isAddedRecently, setIsAddedRecently] = useState(false);
   const [detailedProduct, setDetailedProduct] = useState(product);
@@ -74,9 +79,16 @@ export default function ProductDetailsModal({
   const inStock = currentProd.inStock !== undefined ? currentProd.inStock : 25;
   const isOutOfStock = inStock <= 0;
   const isLowStock = inStock > 0 && inStock <= 10;
-  const images = currentProd.images && currentProd.images.length > 0
-    ? currentProd.images
-    : [currentProd.image || 'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?w=800&q=80'];
+  const images =
+    currentProd.images && currentProd.images.length > 0
+      ? currentProd.images
+      : [currentProd.image || FALLBACK_PRODUCE_IMAGE];
+  const activeImg = images[activeImageIndex] || images[0];
+
+  const handlePrevImage = () =>
+    setActiveImageIndex((idx) => (idx - 1 + images.length) % images.length);
+  const handleNextImage = () =>
+    setActiveImageIndex((idx) => (idx + 1) % images.length);
 
   const handleIncrement = () => {
     if (quantity < inStock) {
@@ -129,12 +141,55 @@ export default function ProductDetailsModal({
           {/* Left Column: Image Gallery */}
           <div className="md:col-span-6 space-y-4">
             {/* Primary Display Photo */}
-            <div className="relative aspect-square rounded-2xl overflow-hidden bg-[#F6FAF7] border border-stone-200 shadow-xs">
+            <div className="relative aspect-square rounded-2xl overflow-hidden bg-[#F6FAF7] border border-stone-200 shadow-xs group">
               <img
-                src={images[activeImageIndex] || images[0]}
+                src={getOptimizedImageUrl(activeImg, 960, 82)}
+                srcSet={getImageSrcSet(activeImg)}
+                sizes="(max-width: 768px) 100vw, 480px"
+                loading="eager"
+                decoding="async"
+                onError={(e) => {
+                  e.currentTarget.src = FALLBACK_PRODUCE_IMAGE;
+                }}
+                onClick={() => setIsZoomed((z) => !z)}
                 alt={currentProd.name}
-                className="w-full h-full object-cover transition-all duration-300"
+                className={`w-full h-full object-cover transition-transform duration-300 cursor-zoom-in ${
+                  isZoomed ? 'scale-150 cursor-zoom-out' : 'group-hover:scale-105'
+                }`}
               />
+
+              <button
+                type="button"
+                onClick={() => setIsZoomed((z) => !z)}
+                title="Toggle Zoom"
+                className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 text-stone-700 flex items-center justify-center shadow-xs border border-stone-200 cursor-pointer"
+              >
+                <ZoomIn className="w-4 h-4" />
+              </button>
+
+              {images.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handlePrevImage}
+                    aria-label="Previous image"
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-stone-800 flex items-center justify-center shadow-md cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleNextImage}
+                    aria-label="Next image"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-stone-800 flex items-center justify-center shadow-md cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                  <span className="absolute bottom-3 right-3 bg-stone-900/75 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                    {activeImageIndex + 1} / {images.length}
+                  </span>
+                </>
+              )}
 
               {/* Floating Badges */}
               <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 items-center">
@@ -180,7 +235,16 @@ export default function ProductDetailsModal({
                       activeImageIndex === idx ? 'border-[#008C60] ring-2 ring-[#008C60]/30' : 'border-stone-200 opacity-70 hover:opacity-100'
                     }`}
                   >
-                    <img src={img} alt="thumbnail" className="w-full h-full object-cover" />
+                    <img
+                      src={getOptimizedImageUrl(img, 200, 70)}
+                      loading="lazy"
+                      decoding="async"
+                      onError={(e) => {
+                        e.currentTarget.src = FALLBACK_PRODUCE_IMAGE;
+                      }}
+                      alt={`${currentProd.name} thumbnail ${idx + 1}`}
+                      className="w-full h-full object-cover"
+                    />
                   </button>
                 ))}
               </div>

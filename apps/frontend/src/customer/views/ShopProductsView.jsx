@@ -11,6 +11,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { marketplaceApi } from '../../services/marketplaceApi';
+import { FALLBACK_PRODUCE_IMAGE, getImageSrcSet, getOptimizedImageUrl } from '../../utils/imageOptimizer';
 
 export default function ShopProductsView({
   onAddToCart,
@@ -501,7 +502,14 @@ export default function ShopProductsView({
                   className="relative w-full aspect-square rounded-2xl overflow-hidden bg-stone-50 mb-3 cursor-pointer"
                 >
                   <img
-                    src={img}
+                    src={getOptimizedImageUrl(img, 480, 78)}
+                    srcSet={getImageSrcSet(img)}
+                    sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                    loading="lazy"
+                    decoding="async"
+                    onError={(e) => {
+                      e.currentTarget.src = FALLBACK_PRODUCE_IMAGE;
+                    }}
                     alt={product.name}
                     className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                   />

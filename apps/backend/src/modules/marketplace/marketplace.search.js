@@ -196,3 +196,56 @@ export function buildNutritionInfo(prod = {}) {
     storageTips: stored.storageTips || defaults.storageTips,
   };
 }
+
+const DEFAULT_PRODUCT_IMAGE =
+  'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?w=800&auto=format&fit=crop&q=80';
+
+export function optimizeImageUrl(url, { width = 800, quality = 80 } = {}) {
+  const raw = String(url || '').trim() || DEFAULT_PRODUCT_IMAGE;
+  if (!/^https?:\/\/images\.unsplash\.com\//i.test(raw)) {
+    return raw;
+  }
+  try {
+    const parsed = new URL(raw);
+    parsed.searchParams.set('w', String(width));
+    parsed.searchParams.set('q', String(quality));
+    parsed.searchParams.set('auto', 'format');
+    parsed.searchParams.set('fit', 'crop');
+    return parsed.toString();
+  } catch {
+    return raw;
+  }
+}
+
+export function buildProductGallery(prod = {}) {
+  const rawList = Array.isArray(prod.images) && prod.images.length > 0
+    ? [...prod.images].sort((a, b) => Number(Boolean(b?.isPrimary)) - Number(Boolean(a?.isPrimary)))
+    : [{ url: DEFAULT_PRODUCT_IMAGE, isPrimary: true }];
+
+  const seen = new Set();
+  const gallery = [];
+  for (const item of rawList) {
+    const url = typeof item === 'string' ? item : item?.url;
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    gallery.push({
+      original: url,
+      thumbnail: optimizeImageUrl(url, { width: 200, quality: 70 }),
+      card: optimizeImageUrl(url, { width: 480, quality: 78 }),
+      detail: optimizeImageUrl(url, { width: 960, quality: 82 }),
+      isPrimary: Boolean(item?.isPrimary) || gallery.length === 0,
+    });
+  }
+
+  return gallery.length > 0
+    ? gallery
+    : [
+        {
+          original: DEFAULT_PRODUCT_IMAGE,
+          thumbnail: optimizeImageUrl(DEFAULT_PRODUCT_IMAGE, { width: 200, quality: 70 }),
+          card: optimizeImageUrl(DEFAULT_PRODUCT_IMAGE, { width: 480, quality: 78 }),
+          detail: optimizeImageUrl(DEFAULT_PRODUCT_IMAGE, { width: 960, quality: 82 }),
+          isPrimary: true,
+        },
+      ];
+}
