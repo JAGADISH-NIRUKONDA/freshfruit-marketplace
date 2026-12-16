@@ -85,6 +85,17 @@ export const customerApi = {
     return json.data;
   },
 
+  async recalculateCart({ couponCode = '', expectedPrices = {} } = {}) {
+    const res = await fetch(`${API_BASE}/customer/cart/recalculate`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ couponCode, expectedPrices }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to recalculate cart');
+    return json.data;
+  },
+
   async addToCart(productId, quantity = 1) {
     const res = await fetch(`${API_BASE}/customer/cart`, {
       method: 'POST',
