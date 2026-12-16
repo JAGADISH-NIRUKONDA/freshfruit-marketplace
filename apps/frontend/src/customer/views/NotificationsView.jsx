@@ -5,6 +5,7 @@ import { customerApi } from '../../services/customerApi';
 export default function NotificationsView() {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [activeFilter, setActiveFilter] = useState('all');
   const [showPrefs, setShowPrefs] = useState(false);
   const [prefs, setPrefs] = useState({
     orderUpdates: true,
@@ -17,10 +18,10 @@ export default function NotificationsView() {
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [prefMessage, setPrefMessage] = useState(null);
 
-  const fetchNotifs = async () => {
+  const fetchNotifs = async (filterType = activeFilter) => {
     setLoading(true);
     try {
-      const data = await customerApi.getNotifications();
+      const data = await customerApi.getNotifications(filterType);
       setNotifications(data || []);
     } catch (err) {
       console.error('Failed to load notifications:', err);
@@ -30,7 +31,10 @@ export default function NotificationsView() {
   };
 
   useEffect(() => {
-    fetchNotifs();
+    fetchNotifs(activeFilter);
+  }, [activeFilter]);
+
+  useEffect(() => {
     customerApi
       .getNotificationPreferences()
       .then((data) => {
@@ -92,6 +96,11 @@ export default function NotificationsView() {
           <div className="flex items-center gap-2">
             <Bell className="w-5 h-5 text-emerald-700" />
             <h2 className="text-xl font-black text-stone-900">Notifications</h2>
+            {notifications.filter((n) => !(n.read || n.isRead)).length > 0 && (
+              <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-orange-500 text-white">
+                {notifications.filter((n) => !(n.read || n.isRead)).length} unread
+              </span>
+            )}
           </div>
           <p className="text-xs text-stone-500 mt-0.5">
             Stay informed with real-time delivery and order tracking updates
@@ -114,6 +123,28 @@ export default function NotificationsView() {
             <span>Mark all as read</span>
           </button>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { id: 'all', label: 'All' },
+          { id: 'order', label: 'Order Updates' },
+          { id: 'promotion', label: 'Offers & Deals' },
+          { id: 'system', label: 'System' },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveFilter(tab.id)}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition ${
+              activeFilter === tab.id
+                ? 'bg-[#0a3d24] text-white'
+                : 'bg-white border border-stone-200 text-stone-600 hover:bg-stone-50'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {showPrefs && (
