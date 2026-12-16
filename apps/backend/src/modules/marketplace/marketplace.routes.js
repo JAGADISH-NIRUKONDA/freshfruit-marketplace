@@ -5,6 +5,7 @@ import { FarmerProfile } from '../admin/models/farmerprofile.model.js';
 import { Review } from '../admin/models/platform.model.js';
 import { User } from '../auth/user.model.js';
 import { successResponse, errorResponse } from '../../utils/response.js';
+import { buildProductSearchFilter, escapeRegex } from './marketplace.search.js';
 
 const router = Router();
 
@@ -17,8 +18,8 @@ const newsletterSubscribers = new Set();
  */
 router.get('/products', async (req, res, next) => {
   try {
-    const { category, search, sort = 'rating', limit = 20, page = 1 } = req.query;
-    const filter = { status: 'active' };
+    const { category, search, organic, minRating, grade, sort = 'rating', limit = 20, page = 1 } = req.query;
+    const filter = buildProductSearchFilter({ search, organic, minRating, grade });
 
     // Category filter by slug, organic flag, or ID
     if (category && category !== 'all') {
@@ -36,15 +37,6 @@ router.get('/products', async (req, res, next) => {
           filter.categoryId = catDoc._id;
         }
       }
-    }
-
-    // Search query across name, description, tags
-    if (search && search.trim()) {
-      filter.$or = [
-        { name: { $regex: search.trim(), $options: 'i' } },
-        { description: { $regex: search.trim(), $options: 'i' } },
-        { tags: { $in: [new RegExp(search.trim(), 'i')] } },
-      ];
     }
 
     let sortOption = { rating: -1, createdAt: -1 };
@@ -132,7 +124,7 @@ router.get('/products/suggestions', async (req, res, next) => {
     if (!q || !q.trim()) {
       return successResponse(res, { data: { suggestions: [] } });
     }
-    const regex = new RegExp(q.trim(), 'i');
+    const regex = new RegExp(escapeRegex(q.trim()), 'i');
     const items = await Product.find({
       status: 'active',
       $or: [{ name: regex }, { description: regex }, { tags: { $in: [regex] } }],
