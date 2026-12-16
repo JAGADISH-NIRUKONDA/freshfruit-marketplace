@@ -22,10 +22,12 @@ export default function AdminHeader({
       {/* Left: Mobile Toggle & Page Title */}
       <div className="flex items-center gap-3">
         <button
+          type="button"
           onClick={onToggleMobileSidebar}
-          className="lg:hidden p-2 text-stone-600 hover:text-stone-900 rounded-lg hover:bg-stone-100"
+          aria-label="Toggle navigation menu"
+          className="lg:hidden p-2 text-stone-600 hover:text-stone-900 rounded-lg hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
         >
-          <Menu className="w-5 h-5" />
+          <Menu className="w-5 h-5" aria-hidden="true" />
         </button>
 
         <div>
@@ -44,21 +46,24 @@ export default function AdminHeader({
       <div className="flex items-center gap-3">
         {/* Refresh button */}
         <button
+          type="button"
           onClick={onRefresh}
           disabled={isRefreshing}
-          className="p-2.5 rounded-xl border border-stone-200 hover:bg-stone-50 text-stone-600 hover:text-stone-900 transition flex items-center gap-1.5 text-xs font-semibold"
+          aria-label="Sync database"
+          className="p-2.5 rounded-xl border border-stone-200 hover:bg-stone-50 text-stone-600 hover:text-stone-900 transition flex items-center gap-1.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
           title="Refresh real-time data from MongoDB"
         >
-          <RefreshCw className={`w-4 h-4 text-emerald-600 ${isRefreshing ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-4 h-4 text-emerald-600 ${isRefreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
           <span className="hidden sm:inline">Sync DB</span>
         </button>
 
         {/* View Marketplace Button */}
         <button
+          type="button"
           onClick={onExitToMarketplace}
-          className="hidden md:flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold text-stone-700 bg-stone-100 hover:bg-stone-200 transition"
+          className="hidden md:flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold text-stone-700 bg-stone-100 hover:bg-stone-200 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
         >
-          <ExternalLink className="w-3.5 h-3.5 text-stone-500" />
+          <ExternalLink className="w-3.5 h-3.5 text-stone-500" aria-hidden="true" />
           <span>Live Store</span>
         </button>
 
@@ -72,7 +77,7 @@ export default function AdminHeader({
               {adminUser?.name || 'Administrator'}
             </div>
             <div className="text-[10px] font-extrabold uppercase text-emerald-700 tracking-wider flex items-center gap-1 mt-0.5">
-              <Shield className="w-2.5 h-2.5" />
+              <Shield className="w-2.5 h-2.5" aria-hidden="true" />
               <span>{adminUser?.role || 'SUPER ADMIN'}</span>
             </div>
           </div>
