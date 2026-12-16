@@ -16,6 +16,7 @@ import {
   PlatformSettings,
 } from './models/platform.model.js';
 import { AppError } from '../../utils/response.js';
+import { ROLE_VALUES } from '../../constants/roles.js';
 import { escapeRegex } from '../../utils/regex.js';
 
 // Helper to log audit actions
@@ -202,7 +203,18 @@ export const getAnalyticsData = async (period = '30d') => {
 // 3. User Management
 export const getUsers = async ({ role, search, status, page = 1, limit = 15 }) => {
   const query = {};
-  if (role && role !== 'all') query.role = role;
+  if (role !== undefined) {
+    if (typeof role !== 'string' || !role.trim()) {
+      throw new AppError('Invalid role filter', 400);
+    }
+    const normalizedRole = role.trim();
+    if (normalizedRole !== 'all') {
+      if (!ROLE_VALUES.includes(normalizedRole)) {
+        throw new AppError('Invalid role filter', 400);
+      }
+      query.role = normalizedRole;
+    }
+  }
   if (status === 'active') query.isActive = true;
   if (status === 'inactive') query.isActive = false;
   const safeSearch = escapeRegex(search);
