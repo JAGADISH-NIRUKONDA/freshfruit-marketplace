@@ -4,7 +4,7 @@ export function escapeRegex(str = '') {
 
 export function buildProductSearchFilter(query = {}) {
   const filter = { status: 'active' };
-  const { search, organic, minRating, grade } = query;
+  const { search, organic, minRating, grade, minPrice, maxPrice, availability, inStock } = query;
 
   if (organic === 'true' || organic === true) {
     filter.isOrganic = true;
@@ -17,6 +17,28 @@ export function buildProductSearchFilter(query = {}) {
 
   if (grade && ['A', 'B', 'C', 'Premium'].includes(String(grade))) {
     filter.grade = String(grade);
+  }
+
+  const hasMin = minPrice !== undefined && minPrice !== '' && !Number.isNaN(Number(minPrice));
+  const hasMax = maxPrice !== undefined && maxPrice !== '' && !Number.isNaN(Number(maxPrice));
+  if (hasMin || hasMax) {
+    let minVal = hasMin ? Math.max(0, Number(minPrice)) : null;
+    let maxVal = hasMax ? Math.max(0, Number(maxPrice)) : null;
+    if (minVal !== null && maxVal !== null && minVal > maxVal) {
+      [minVal, maxVal] = [maxVal, minVal];
+    }
+    filter.price = {};
+    if (minVal !== null) filter.price.$gte = minVal;
+    if (maxVal !== null) filter.price.$lte = maxVal;
+  }
+
+  const availMode = availability || (inStock === 'true' || inStock === true ? 'in_stock' : '');
+  if (availMode === 'in_stock') {
+    filter.availableQuantity = { $gt: 0 };
+  } else if (availMode === 'low_stock') {
+    filter.availableQuantity = { $gt: 0, $lte: 10 };
+  } else if (availMode === 'out_of_stock') {
+    filter.availableQuantity = { $lte: 0 };
   }
 
   if (search && String(search).trim()) {

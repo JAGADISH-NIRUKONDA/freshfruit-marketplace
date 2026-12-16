@@ -18,8 +18,30 @@ const newsletterSubscribers = new Set();
  */
 router.get('/products', async (req, res, next) => {
   try {
-    const { category, search, organic, minRating, grade, sort = 'rating', limit = 20, page = 1 } = req.query;
-    const filter = buildProductSearchFilter({ search, organic, minRating, grade });
+    const {
+      category,
+      search,
+      organic,
+      minRating,
+      grade,
+      minPrice,
+      maxPrice,
+      availability,
+      inStock,
+      sort = 'rating',
+      limit = 20,
+      page = 1,
+    } = req.query;
+    const filter = buildProductSearchFilter({
+      search,
+      organic,
+      minRating,
+      grade,
+      minPrice,
+      maxPrice,
+      availability,
+      inStock,
+    });
 
     // Category filter by slug, organic flag, or ID
     const catResolved = await resolveCategoryFilter(category, Category);

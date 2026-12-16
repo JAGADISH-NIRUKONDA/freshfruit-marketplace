@@ -37,6 +37,9 @@ export default function ShopProductsView({
   });
   const [organicOnly, setOrganicOnly] = useState(false);
   const [minRating, setMinRating] = useState('');
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
+  const [availability, setAvailability] = useState('all');
   const [sortBy, setSortBy] = useState('rating');
   const [addedIds, setAddedIds] = useState([]);
 
@@ -85,6 +88,9 @@ export default function ShopProductsView({
             sort: sortBy,
             organic: organicOnly,
             minRating,
+            minPrice,
+            maxPrice,
+            availability,
             limit: 40,
           }),
           marketplaceApi.getCategories().catch(() => []),
@@ -104,7 +110,7 @@ export default function ShopProductsView({
     }
 
     loadShopData();
-  }, [selectedCategory, debouncedSearch, sortBy, organicOnly, minRating]);
+  }, [selectedCategory, debouncedSearch, sortBy, organicOnly, minRating, minPrice, maxPrice, availability]);
 
   const handleAdd = (product) => {
     onAddToCart(product);
@@ -269,6 +275,84 @@ export default function ShopProductsView({
               <option value="price_high">Price: High to Low</option>
               <option value="newest">Recently Harvested</option>
             </select>
+          </div>
+        </div>
+
+        {/* Price Range & Availability Filter Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-stone-100 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-bold text-stone-600">Price (₹):</span>
+            <input
+              type="number"
+              min="0"
+              value={minPrice}
+              onChange={(e) => setMinPrice(e.target.value)}
+              placeholder="Min"
+              className="w-20 px-2.5 py-1.5 rounded-xl bg-[#f8faf8] border border-stone-200 focus:outline-none focus:border-emerald-600"
+            />
+            <span className="text-stone-400">–</span>
+            <input
+              type="number"
+              min="0"
+              value={maxPrice}
+              onChange={(e) => setMaxPrice(e.target.value)}
+              placeholder="Max"
+              className="w-20 px-2.5 py-1.5 rounded-xl bg-[#f8faf8] border border-stone-200 focus:outline-none focus:border-emerald-600"
+            />
+            {[
+              { label: 'Under ₹100', min: '', max: '100' },
+              { label: '₹100–₹300', min: '100', max: '300' },
+              { label: '₹300+', min: '300', max: '' },
+            ].map((preset) => {
+              const active = minPrice === preset.min && maxPrice === preset.max;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    setMinPrice(active ? '' : preset.min);
+                    setMaxPrice(active ? '' : preset.max);
+                  }}
+                  className={`px-2.5 py-1.5 rounded-xl font-bold cursor-pointer transition ${
+                    active
+                      ? 'bg-[#0a3d24] text-white'
+                      : 'bg-[#f4f8f5] text-stone-600 hover:bg-emerald-50 border border-stone-200/70'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-bold text-stone-600">Availability:</span>
+            <select
+              value={availability}
+              onChange={(e) => setAvailability(e.target.value)}
+              className="bg-[#f8faf8] border border-stone-200 rounded-xl px-2.5 py-1.5 font-bold text-stone-800 focus:outline-none focus:border-emerald-600 cursor-pointer"
+            >
+              <option value="all">All Stock</option>
+              <option value="in_stock">In Stock Only</option>
+              <option value="low_stock">Low Stock</option>
+              <option value="out_of_stock">Out of Stock</option>
+            </select>
+
+            {(minPrice || maxPrice || availability !== 'all' || organicOnly || minRating) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMinPrice('');
+                  setMaxPrice('');
+                  setAvailability('all');
+                  setOrganicOnly(false);
+                  setMinRating('');
+                }}
+                className="px-2.5 py-1.5 rounded-xl text-rose-600 font-bold hover:bg-rose-50 cursor-pointer"
+              >
+                Reset Filters
+              </button>
+            )}
           </div>
         </div>
 

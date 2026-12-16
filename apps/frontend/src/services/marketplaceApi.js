@@ -9,7 +9,18 @@ export const marketplaceApi = {
   },
 
   // Products
-  async getProducts({ category = 'all', search = '', sort = 'rating', limit = 24, organic, minRating, grade } = {}) {
+  async getProducts({
+    category = 'all',
+    search = '',
+    sort = 'rating',
+    limit = 24,
+    organic,
+    minRating,
+    grade,
+    minPrice,
+    maxPrice,
+    availability,
+  } = {}) {
     const params = new URLSearchParams();
     if (category && category !== 'all') params.append('category', category);
     if (search) params.append('search', search);
@@ -18,6 +29,9 @@ export const marketplaceApi = {
     if (organic) params.append('organic', 'true');
     if (minRating) params.append('minRating', minRating);
     if (grade) params.append('grade', grade);
+    if (minPrice !== '' && minPrice !== undefined) params.append('minPrice', minPrice);
+    if (maxPrice !== '' && maxPrice !== undefined) params.append('maxPrice', maxPrice);
+    if (availability && availability !== 'all') params.append('availability', availability);
 
     const res = await fetch(`${API_BASE}/products?${params.toString()}`);
     if (!res.ok) throw new Error('Failed to fetch products');
