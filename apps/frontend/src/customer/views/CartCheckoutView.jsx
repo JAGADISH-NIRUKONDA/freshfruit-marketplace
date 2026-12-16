@@ -224,14 +224,18 @@ export default function CartCheckoutView({
                       <div className="flex items-center gap-1.5 bg-stone-100 rounded-xl p-1">
                         <button
                           onClick={() => onUpdateQuantity && onUpdateQuantity(id, -1)}
-                          className="w-6 h-6 rounded-lg bg-white text-stone-700 flex items-center justify-center hover:bg-stone-200 transition cursor-pointer"
+                          disabled={(item.quantity || 1) <= 1}
+                          title={(item.quantity || 1) <= 1 ? 'Minimum quantity is 1' : 'Decrease quantity'}
+                          className="w-6 h-6 rounded-lg bg-white text-stone-700 flex items-center justify-center hover:bg-stone-200 disabled:opacity-40 transition cursor-pointer"
                         >
                           <Minus className="w-3 h-3" />
                         </button>
                         <span className="text-xs font-bold px-2">{item.quantity || 1}</span>
                         <button
                           onClick={() => onUpdateQuantity && onUpdateQuantity(id, 1)}
-                          className="w-6 h-6 rounded-lg bg-white text-stone-700 flex items-center justify-center hover:bg-stone-200 transition cursor-pointer"
+                          disabled={(item.quantity || 1) >= 50}
+                          title={(item.quantity || 1) >= 50 ? 'Maximum 50 units per item' : 'Increase quantity'}
+                          className="w-6 h-6 rounded-lg bg-white text-stone-700 flex items-center justify-center hover:bg-stone-200 disabled:opacity-40 transition cursor-pointer"
                         >
                           <Plus className="w-3 h-3" />
                         </button>

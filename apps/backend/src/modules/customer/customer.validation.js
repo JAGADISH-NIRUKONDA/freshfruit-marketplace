@@ -109,3 +109,30 @@ export const updateNotificationPreferencesSchema = z
   .refine((data) => Object.values(data).some((v) => v !== undefined), {
     message: 'At least one notification preference must be provided',
   });
+
+const objectIdRegex = /^[0-9a-fA-F]{24}$/;
+
+export const cartItemSchema = z.object({
+  productId: z
+    .string({ required_error: 'Product ID is required' })
+    .trim()
+    .regex(objectIdRegex, 'Invalid product ID format'),
+  quantity: z
+    .number({ invalid_type_error: 'Quantity must be a number' })
+    .int('Quantity must be a whole number')
+    .min(1, 'Quantity must be at least 1')
+    .max(50, 'Maximum 50 units per item allowed')
+    .default(1),
+});
+
+export const updateCartQuantitySchema = z.object({
+  productId: z
+    .string({ required_error: 'Product ID is required' })
+    .trim()
+    .regex(objectIdRegex, 'Invalid product ID format'),
+  quantity: z
+    .number({ invalid_type_error: 'Quantity must be a number' })
+    .int('Quantity must be a whole number')
+    .min(0, 'Quantity cannot be negative')
+    .max(50, 'Maximum 50 units per item allowed'),
+});
