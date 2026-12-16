@@ -46,6 +46,18 @@ export default function CartCheckoutView({
     loadAddresses();
   }, []);
 
+  const handleSetDefaultAddress = async (e, id) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      const updated = await customerApi.setDefaultAddress(id);
+      setAddresses(updated || addresses.map((a) => ({ ...a, isDefault: a._id === id })));
+      setSelectedAddressId(id);
+    } catch (err) {
+      console.error('Failed to update default address:', err);
+    }
+  };
+
   const subtotal = cartItems.reduce((acc, item) => {
     const price = item.discountPrice || item.price || 100;
     return acc + price * (item.quantity || 1);
@@ -275,12 +287,20 @@ export default function CartCheckoutView({
                         onChange={() => setSelectedAddressId(a._id)}
                         className="sr-only"
                       />
-                      <div className="flex justify-between font-bold text-stone-900">
+                      <div className="flex justify-between items-center font-bold text-stone-900">
                         <span>{a.label} ({a.recipientName})</span>
-                        {a.isDefault && (
+                        {a.isDefault ? (
                           <span className="text-[10px] text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
                             Default
                           </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(e) => handleSetDefaultAddress(e, a._id)}
+                            className="text-[10px] font-bold text-emerald-700 hover:underline cursor-pointer"
+                          >
+                            Make Default
+                          </button>
                         )}
                       </div>
                       <p className="text-stone-500 mt-0.5">
