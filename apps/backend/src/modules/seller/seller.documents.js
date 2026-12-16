@@ -1,3 +1,4 @@
+import { imageFormats } from './imageFormats.js';
 import { Router, raw } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
@@ -22,15 +23,8 @@ export const SellerDocument = mongoose.model('SellerDocument', schema);
 
 const maxBytes = 5 * 1024 * 1024;
 const formats = {
-  'image/png': (bytes) =>
-    bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) &&
-    bytes.toString('latin1', 12, 16) === 'IHDR' &&
-    bytes.includes(Buffer.from('IDAT')) &&
-    bytes.subarray(-8).equals(Buffer.from('49454e44ae426082', 'hex')),
-  'image/jpeg': (bytes) =>
-    bytes.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex')) &&
-    bytes.includes(Buffer.from('ffda', 'hex')) &&
-    bytes.subarray(-2).equals(Buffer.from('ffd9', 'hex')),
+  'image/png': imageFormats['image/png'],
+  'image/jpeg': imageFormats['image/jpeg'],
   'application/pdf': (bytes) =>
     /^%PDF-\d\.\d/.test(bytes.toString('latin1', 0, 8)) &&
     bytes.includes(Buffer.from('startxref')) &&

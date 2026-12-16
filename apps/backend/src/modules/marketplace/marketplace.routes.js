@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { readProductImage } from '../seller/seller.images.js';
 import { Product } from '../admin/models/product.model.js';
 import { Category } from '../admin/models/category.model.js';
 import { FarmerProfile } from '../admin/models/farmerprofile.model.js';
@@ -16,6 +17,7 @@ import {
 } from './marketplace.search.js';
 
 const router = Router();
+router.get('/product-images/:imageId', readProductImage);
 
 // In-memory or simple collection for newsletter subscribers
 const newsletterSubscribers = new Set();
