@@ -19,6 +19,15 @@ export const customerApi = {
     return json.data;
   },
 
+  async getAnalytics() {
+    const res = await fetch(`${API_BASE}/customer/analytics`, {
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to fetch customer analytics');
+    return json.data;
+  },
+
   // 2. Orders Management
   async getOrders(query = {}) {
     const params = new URLSearchParams();

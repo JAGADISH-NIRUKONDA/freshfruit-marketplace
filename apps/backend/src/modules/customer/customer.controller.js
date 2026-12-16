@@ -12,6 +12,15 @@ export const customerController = {
     }
   },
 
+  async getAnalytics(req, res, next) {
+    try {
+      const data = await customerService.getAnalytics(req.user._id);
+      return successResponse(res, { statusCode: 200, message: 'Customer analytics retrieved', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   // Orders
   async getOrders(req, res, next) {
     try {
