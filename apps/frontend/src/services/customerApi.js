@@ -44,6 +44,17 @@ export const customerApi = {
     return json.data;
   },
 
+  async validateCheckout(payload) {
+    const res = await fetch(`${API_BASE}/customer/checkout/validate`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Checkout validation failed');
+    return json.data;
+  },
+
   async createOrder(orderData) {
     const res = await fetch(`${API_BASE}/customer/orders`, {
       method: 'POST',

@@ -14,6 +14,7 @@ router.get('/dashboard-stats', customerController.getDashboardStats);
 // 2. Orders & Tracking
 router.get('/orders', customerController.getOrders);
 router.get('/orders/:id', customerController.getOrderById);
+router.post('/checkout/validate', customerController.validateCheckout);
 router.post('/orders', customerController.createOrder);
 router.patch('/orders/:id/cancel', customerController.cancelOrder);
 

@@ -136,3 +136,32 @@ export const updateCartQuantitySchema = z.object({
     .min(0, 'Quantity cannot be negative')
     .max(50, 'Maximum 50 units per item allowed'),
 });
+
+export const checkoutDeliveryAddressSchema = z.object({
+  label: z.string().trim().max(30).optional().default('Home'),
+  recipientName: z.string({ required_error: 'Recipient name is required' }).trim().min(2, 'Recipient name is required').max(80),
+  phone: z.string({ required_error: 'Phone is required' }).trim().regex(requiredPhoneRegex, 'Valid phone number required'),
+  street: z.string({ required_error: 'Street address is required' }).trim().min(5, 'Street address must be at least 5 characters').max(200),
+  city: z.string({ required_error: 'City is required' }).trim().min(2, 'City is required').max(80),
+  state: z.string({ required_error: 'State is required' }).trim().min(2, 'State is required').max(80),
+  pincode: z.string({ required_error: 'Pincode is required' }).trim().regex(pincodeRegex, 'Valid 4–10 character pincode required'),
+  landmark: z.string().trim().max(120).optional().default(''),
+});
+
+export const checkoutOrderSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        productId: z.string().trim().regex(objectIdRegex, 'Invalid product ID in checkout items'),
+        productName: z.string().optional(),
+        unit: z.string().optional(),
+        quantity: z.number().int().min(1).max(50),
+      })
+    )
+    .min(1, 'Order must contain at least one item'),
+  deliveryAddress: checkoutDeliveryAddressSchema,
+  paymentMethod: z.enum(['cod', 'razorpay', 'upi', 'card']).optional().default('cod'),
+  deliverySlot: z.enum(['morning', 'afternoon', 'evening', 'anytime']).optional().default('anytime'),
+  couponCode: z.string().trim().max(40).optional().default(''),
+  notes: z.string().trim().max(300).optional().default(''),
+});
