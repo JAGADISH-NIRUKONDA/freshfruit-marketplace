@@ -4,6 +4,7 @@ import express from 'express';
 import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
 import routes from '../src/modules/seller/seller.routes.js';
+import marketplace from '../src/modules/marketplace/marketplace.routes.js';
 import { User } from '../src/modules/auth/user.model.js';
 import { Category } from '../src/modules/admin/models/category.model.js';
 import { Product } from '../src/modules/admin/models/product.model.js';
@@ -45,6 +46,7 @@ test('product creation validates the request and requires seller approval before
   );
   const category = await Category.create({ name: 'Fruit', slug: 'fruit' });
   const app = express();
+  app.use('/market', marketplace);
   app.use(express.json(), routes, errorHandler);
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
@@ -102,6 +104,7 @@ test('product creation validates the request and requires seller approval before
   const saved = await Product.findById(data.product.id);
   assert.ok(saved.sellerId.equals(seller));
   assert.equal(saved.status, 'pending_approval');
+  assert.equal((await Product.findById(saved.id).lean()).nutrition, undefined);
   assert.equal(saved.availableQuantity, 0);
   assert.equal(saved.name, 'Pears');
   assert.equal(saved.harvestDate.toISOString().slice(0, 10), product.harvestDate);
@@ -109,6 +112,45 @@ test('product creation validates the request and requires seller approval before
   assert.equal((await request(seller, { status: 'active' }, 'PUT', '/' + saved.id)).status, 403);
   const list = await (await request(seller, undefined, 'GET')).json();
   assert.equal(list.data.products[0].status, 'pending_approval');
+
+  await t.test('optional product details persist and partial edits preserve other nutrients', async () => {
+    const nutrition = {
+      calories: 0, carbs: 12.5, fat: 0, fiber: 2, protein: 1, sugar: 6,
+      vitamins: 'Vitamin C', minerals: 'Potassium', storageTips: 'Keep refrigerated',
+    };
+    for (const key of ['calories', 'carbs', 'fat', 'fiber', 'protein', 'sugar']) {
+      const invalid = await request(seller, { ...product, nutrition: { [key]: -0.1 } });
+      assert.equal(invalid.status, 400);
+    }
+    const response = await request(seller, {
+      ...product, description: 'Fresh pears. '.repeat(100), nutrition, variety: 'Bartlett',
+      origin: 'Himachal Pradesh', shelfLifeDays: 5,
+    });
+    assert.equal(response.status, 201);
+    const { data: { product: created } } = await response.json();
+    const path = '/' + created.id;
+    const edit = (body, user = seller) => request(user, body, 'PUT', path);
+    assert.equal((await edit({ nutrition: { sugar: 1 } }, other)).status, 403);
+    assert.equal((await edit({ nutrition: { fat: -1 } })).status, 400);
+    assert.equal((await edit({ shelfLifeDays: -1 })).status, 400);
+    assert.equal((await edit({ nutrition: { sugar: null, fiber: 3 } })).status, 200);
+    const updated = (await (await request(seller, undefined, 'GET', path)).json()).data.product;
+    assert.equal(updated.nutrition.fiber, '3g');
+    assert.equal(updated.nutrition.carbs, '12.5g');
+    assert.equal(updated.nutrition.calories, 0);
+    assert.equal(updated.updateHistory[0].changes[0].field, 'nutrition.fiber');
+    await Product.updateOne({ _id: created.id }, { status: 'active' });
+    const details = await fetch('http://127.0.0.1:' + server.address().port + '/market/products' + path);
+    const displayed = (await details.json()).data.product;
+    assert.equal(displayed.variety, 'Bartlett');
+    assert.equal(displayed.origin, 'Himachal Pradesh');
+    assert.equal(displayed.shelfLifeDays, 5);
+    assert.equal(displayed.nutrition.sugar, undefined);
+    assert.equal(displayed.nutrition.fat, '0g');
+    assert.equal(displayed.nutrition.storageTips, nutrition.storageTips);
+    assert.equal(displayed.nutrition.vitamins, nutrition.vitamins);
+    assert.equal(displayed.nutrition.minerals, nutrition.minerals);
+  });
 
   await t.test(
     'only the owner can edit and read history, with no stale or invalid writes',

@@ -3,14 +3,10 @@ import assert from 'node:assert/strict';
 import { buildNutritionInfo } from '../src/modules/marketplace/marketplace.search.js';
 
 describe('PR #41: Product Details and Nutrition Information', () => {
-  test('returns category-aware nutrition defaults for citrus and leafy greens', () => {
-    const citrus = buildNutritionInfo({ name: 'Nagpur Mandarin Orange' });
-    assert.equal(citrus.vitaminC, '88% DV');
-    assert.ok(citrus.highlights.includes('High Vitamin C'));
-
-    const greens = buildNutritionInfo({ name: 'Organic Baby Spinach' });
-    assert.equal(greens.calories, 25);
-    assert.equal(greens.protein, '2.8g');
+  test('omits missing values and preserves explicit zeroes', () => {
+    assert.equal(buildNutritionInfo({ name: 'Nagpur Mandarin Orange' }), null);
+    assert.equal(buildNutritionInfo({ nutrition: { calories: null, highlights: [] } }), null);
+    assert.deepEqual(buildNutritionInfo({ nutrition: { calories: 0 } }), { calories: 0 });
   });
 
   test('preserves explicit stored nutrition overrides', () => {

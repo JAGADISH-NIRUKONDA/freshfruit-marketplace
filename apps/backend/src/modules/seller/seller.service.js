@@ -372,12 +372,33 @@ export const getSellerProducts = async (sellerUserId, query = {}) => {
 /**
  * 5. Create Seller Product (Strict Ownership Attached)
  */
+const amount = z.number().finite().nonnegative('Nutritional values cannot be negative');
+// Keep the existing gram strings readable by older marketplace clients.
+const grams = amount.transform(value => `${value}g`).nullish();
+const micronutrients = z.string().trim().max(500)
+  .refine(value => !/(?:^|[\s:,;(])[-−]\s*\d/.test(value), 'Nutritional values cannot be negative').nullish();
+const nutritionFields = z.object({
+  calories: amount.nullish(),
+  carbs: grams,
+  protein: grams,
+  fat: grams,
+  fiber: grams,
+  sugar: grams,
+  vitamins: micronutrients,
+  minerals: micronutrients,
+  storageTips: z.string().trim().max(1000).nullish(),
+}).strict();
+
 const productFields = z
   .object({
     name: z.string().trim().min(1, 'Enter a product name'),
     categoryId: z.string().regex(/^[a-f0-9]{24}$/i, 'Choose a valid category'),
     subcategoryId: z.string().regex(/^[a-f0-9]{24}$/i, 'Choose a valid subcategory').nullish(),
-    description: z.string().trim().min(1, 'Enter a description'),
+    description: z.string().trim().min(1, 'Enter a description').max(5000),
+    variety: z.string().trim().max(120).nullish(),
+    origin: z.string().trim().max(200).nullish(),
+    shelfLifeDays: z.number().finite().int().positive().nullish(),
+    nutrition: nutritionFields.optional(),
     price: z.number().finite().positive('Price must be greater than zero'),
     availableQuantity: z.number().finite().nonnegative('Stock cannot be negative'),
     unit: z.enum(['kg', 'dozen', 'piece']),
@@ -434,6 +455,10 @@ export const createSellerProduct = async (sellerUserId, body) => {
     _id: populated._id,
     name: populated.name,
     description: populated.description,
+    variety: populated.variety,
+    origin: populated.origin,
+    shelfLifeDays: populated.shelfLifeDays,
+    nutrition: populated.nutrition,
     price: populated.price,
     discountPrice: populated.discountPrice,
     unit: populated.unit,
@@ -472,6 +497,10 @@ export const getSellerProductById = async (sellerUserId, productId) => {
     _id: product._id,
     name: product.name,
     description: product.description,
+    variety: product.variety,
+    origin: product.origin,
+    shelfLifeDays: product.shelfLifeDays,
+    nutrition: product.nutrition,
     price: product.price,
     discountPrice: product.discountPrice || product.price,
     unit: product.unit,
@@ -509,7 +538,7 @@ async function saveProductChanges(product, values) {
   const changes = [];
   const updates = {};
   for (const [field, newValue] of Object.entries(values)) {
-    let previousValue = product[field];
+    let previousValue = field.startsWith('nutrition.') ? product.get(field) : product[field];
     if (field === 'categoryId') previousValue = String(product.categoryId);
     if (field === 'subcategoryId') previousValue = product.subcategoryId?.toString() ?? null;
     if (field === 'harvestDate' || field === 'expiryDate') previousValue = dateOnly(product[field]);
@@ -564,7 +593,12 @@ export const updateSellerProduct = async (sellerUserId, productId, body) => {
   if (data.price !== undefined && data.discountPrice === undefined && product.discountPrice === product.price) {
     data.discountPrice = data.price;
   }
-  await saveProductChanges(product, data);
+  // Patch only supplied nutrients so partial edits preserve the other values.
+  const { nutrition, ...changes } = data;
+  for (const [key, value] of Object.entries(nutrition || {})) {
+    changes[`nutrition.${key}`] = value;
+  }
+  await saveProductChanges(product, changes);
   return getSellerProductById(sellerUserId, productId);
 };
 

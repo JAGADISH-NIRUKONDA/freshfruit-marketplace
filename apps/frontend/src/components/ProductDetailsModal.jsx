@@ -1,3 +1,4 @@
+import ProductNutrition from './ProductNutrition';
 import React, { useState, useEffect } from 'react';
 import {
   X,
@@ -353,9 +354,13 @@ export default function ProductDetailsModal({
                 <h4 className="text-xs font-bold text-stone-900 uppercase tracking-wider mb-1">
                   Produce Overview
                 </h4>
-                <p className="text-stone-600 text-xs sm:text-sm leading-relaxed">
+                <p className="text-stone-600 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap break-words">
                   {currentProd.description}
                 </p>
+                <div className="mt-2 text-xs text-stone-700 break-words">
+                  {currentProd.variety && <p><strong>Variety</strong> {currentProd.variety}</p>}
+                  {currentProd.origin && <p><strong>Origin</strong> {currentProd.origin}</p>}
+                </div>
               </div>
 
               {/* Value Guarantees Grid */}
@@ -379,63 +384,7 @@ export default function ProductDetailsModal({
               </div>
             </div>
 
-            {/* Nutrition Facts & Storage Card */}
-            {(() => {
-              const nut = currentProd.nutrition || {
-                servingSize: '100g',
-                calories: 52,
-                carbs: '13.8g',
-                fiber: '2.4g',
-                sugar: '10.1g',
-                protein: '0.6g',
-                vitaminC: '16% DV',
-                potassium: '125mg',
-                highlights: ['Rich in Antioxidants', 'Zero Added Sugar', 'Farm-Fresh Harvest'],
-                storageTips: 'Refrigerate at 2–5°C in a crisper drawer and rinse before eating.',
-              };
-              return (
-                <div className="p-4 rounded-2xl bg-[#F6FAF7] border border-emerald-200/70 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#0a3d24]">
-                      Nutrition Facts
-                    </h4>
-                    <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
-                      Per {nut.servingSize} · {nut.calories} kcal
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
-                    {[
-                      ['Carbs', nut.carbs],
-                      ['Fiber', nut.fiber],
-                      ['Sugar', nut.sugar],
-                      ['Protein', nut.protein],
-                      ['Vit C', nut.vitaminC],
-                      ['Potassium', nut.potassium],
-                    ].map(([lbl, val]) => (
-                      <div key={lbl} className="bg-white rounded-xl py-1.5 px-1 border border-stone-200/70">
-                        <p className="text-[10px] text-stone-400 font-semibold">{lbl}</p>
-                        <p className="text-xs font-black text-stone-900">{val}</p>
-                      </div>
-                    ))}
-                  </div>
-                  {nut.highlights?.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {nut.highlights.map((h) => (
-                        <span
-                          key={h}
-                          className="text-[10px] font-bold text-emerald-800 bg-white border border-emerald-200 px-2 py-0.5 rounded-full"
-                        >
-                          {h}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  <p className="text-[11px] text-stone-600">
-                    <span className="font-bold text-stone-800">Storage:</span> {nut.storageTips}
-                  </p>
-                </div>
-              );
-            })()}
+            <ProductNutrition product={currentProd} />
 
             {/* Interactive Quantity & Add to Basket Section */}
             <div className="pt-4 border-t border-stone-200 space-y-3">
