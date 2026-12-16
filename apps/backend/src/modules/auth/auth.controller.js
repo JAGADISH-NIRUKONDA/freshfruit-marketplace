@@ -1,5 +1,9 @@
 import * as authService from './auth.service.js';
-import { registerSchema, loginSchema } from './auth.validation.js';
+import {
+  registerSchema,
+  deliveryPartnerRegisterSchema,
+  loginSchema,
+} from './auth.validation.js';
 import { successResponse } from '../../utils/response.js';
 
 export const registerUser = async (req, res, next) => {
@@ -10,6 +14,21 @@ export const registerUser = async (req, res, next) => {
     return successResponse(res, {
       statusCode: 201,
       message: 'User registered successfully',
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const registerDeliveryPartner = async (req, res, next) => {
+  try {
+    const validatedData = deliveryPartnerRegisterSchema.parse(req.body);
+    const result = await authService.registerDeliveryPartner(validatedData);
+
+    return successResponse(res, {
+      statusCode: 201,
+      message: 'Delivery partner registered successfully. Account verification is pending.',
       data: result,
     });
   } catch (error) {
