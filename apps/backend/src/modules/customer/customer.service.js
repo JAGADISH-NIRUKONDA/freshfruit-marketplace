@@ -2,7 +2,13 @@ import mongoose from 'mongoose';
 import { requireOrderEligibility } from '../seller/seller.eligibility.js';
 import bcrypt from 'bcryptjs';
 import { User } from '../auth/user.model.js';
-import { updateProfileSchema, updatePreferencesSchema, addressSchema, updateAddressSchema } from './customer.validation.js';
+import {
+  updateProfileSchema,
+  updatePreferencesSchema,
+  addressSchema,
+  updateAddressSchema,
+  deleteAccountSchema,
+} from './customer.validation.js';
 import { AppError } from '../../utils/response.js';
 import { Order } from '../admin/models/order.model.js';
 import { Product } from '../admin/models/product.model.js';
@@ -915,5 +921,33 @@ export const customerService = {
     user.passwordHash = await bcrypt.hash(newPassword, 10);
     await user.save();
     return { success: true, message: 'Password updated successfully' };
+  },
+
+  async deleteAccount(customerId, payload) {
+    const { password, reason } = deleteAccountSchema.parse(payload);
+    const user = await User.findById(customerId).select('+passwordHash');
+    if (!user) throw new AppError('Customer not found', 404);
+    if (!user.isActive) throw new AppError('Account is already deactivated', 400);
+
+    const isMatch = await user.comparePassword(password);
+    if (!isMatch) throw new AppError('Incorrect password', 401);
+
+    const activeOrdersCount = await Order.countDocuments({
+      customerId,
+      status: { $in: ['pending', 'confirmed', 'packed', 'dispatched', 'in_transit'] },
+    });
+    if (activeOrdersCount > 0) {
+      throw new AppError('Cannot delete account while active orders are in progress', 400);
+    }
+
+    user.isActive = false;
+    user.deletedAt = new Date();
+    user.deletionReason = reason || '';
+    user.cart = [];
+    user.wishlist = [];
+    user.addresses = [];
+    await user.save();
+
+    return { deleted: true, deletedAt: user.deletedAt };
   },
 };

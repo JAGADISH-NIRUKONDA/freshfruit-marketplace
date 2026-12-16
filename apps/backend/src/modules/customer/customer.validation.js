@@ -88,3 +88,11 @@ export const updateAddressSchema = addressSchema
   .refine((data) => Object.values(data).some((v) => v !== undefined), {
     message: 'At least one address field must be provided',
   });
+
+export const deleteAccountSchema = z.object({
+  password: z.string({ required_error: 'Current password is required' }).min(1, 'Current password is required'),
+  confirmation: z.literal('DELETE', {
+    errorMap: () => ({ message: "Confirmation must be exact text 'DELETE'" }),
+  }),
+  reason: z.string().trim().max(300, 'Reason cannot exceed 300 characters').optional().default(''),
+});

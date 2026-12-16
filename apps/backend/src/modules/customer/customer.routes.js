@@ -59,5 +59,6 @@ router.put('/profile', customerController.updateProfile);
 router.put('/password', customerController.changePassword);
 router.get('/preferences', customerController.getPreferences);
 router.put('/preferences', customerController.updatePreferences);
+router.delete('/account', customerController.deleteAccount);
 
 export default router;

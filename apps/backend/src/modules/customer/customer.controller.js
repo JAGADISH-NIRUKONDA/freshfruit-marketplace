@@ -299,4 +299,13 @@ export const customerController = {
       next(err);
     }
   },
+
+  async deleteAccount(req, res, next) {
+    try {
+      const data = await customerService.deleteAccount(req.user._id, req.body);
+      return successResponse(res, { statusCode: 200, message: 'Account deleted successfully', data });
+    } catch (err) {
+      next(err);
+    }
+  },
 };

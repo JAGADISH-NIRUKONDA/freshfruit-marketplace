@@ -103,6 +103,16 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
+    deletionReason: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: [300, 'Deletion reason cannot exceed 300 characters'],
+    },
   },
   {
     timestamps: true,
