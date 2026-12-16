@@ -17,6 +17,7 @@ import {
 import { AppError } from '../../utils/response.js';
 import { calculateCartTotals } from './cartPricing.js';
 import { calculateDeliveryFee } from './deliveryFee.js';
+import { runOrderTransaction } from './orderTransaction.js';
 import { Order } from '../admin/models/order.model.js';
 import { Product } from '../admin/models/product.model.js';
 import { Review, Coupon, SupportTicket, Notification, PlatformSettings } from '../admin/models/platform.model.js';
@@ -330,36 +331,85 @@ export const customerService = {
     const deliveryCharge = pricing.deliveryCharge;
     const totalAmount = pricing.total;
 
-    // Generate unique order number: FF + random 4-6 digits
-    const orderNumber = `FF${Math.floor(1000 + Math.random() * 9000)}`;
+    // Generate unique order number: FF + random 4 digits + timestamp suffix for uniqueness
+    const orderNumber = `FF${Math.floor(1000 + Math.random() * 9000)}-${Date.now().toString().slice(-3)}`;
 
-    const newOrder = await Order.create({
-      orderNumber,
-      customerId,
-      deliveryAddress,
-      items: orderItems,
-      subtotal,
-      discount,
-      couponCode,
-      deliveryCharge,
-      totalAmount,
-      paymentMethod,
-      paymentStatus: paymentMethod === 'cod' ? 'pending' : 'paid',
-      status: 'pending',
-      events: [
-        {
-          status: 'pending',
-          timestamp: new Date(),
-          note: 'Order placed by customer via FreshFruit Market Dashboard',
-        },
-      ],
-    });
+    const decrementedItems = [];
+    try {
+      const createdOrder = await runOrderTransaction(mongoose, async (session) => {
+        const sessionOpt = session ? { session } : {};
 
-    // Clear customer cart
-    user.cart = [];
-    await user.save();
+        for (const item of orderItems) {
+          const updatedProd = await Product.findOneAndUpdate(
+            {
+              _id: item.productId,
+              status: 'active',
+              availableQuantity: { $gte: item.quantity },
+            },
+            {
+              $inc: {
+                availableQuantity: -item.quantity,
+                totalSold: item.quantity,
+              },
+            },
+            { new: true, ...sessionOpt }
+          );
 
-    return newOrder;
+          if (!updatedProd) {
+            throw new AppError(`Insufficient stock for ${item.productName}`, 409);
+          }
+          decrementedItems.push({ productId: item.productId, quantity: item.quantity });
+        }
+
+        const [newOrder] = await Order.create(
+          [
+            {
+              orderNumber,
+              customerId,
+              deliveryAddress,
+              items: orderItems,
+              subtotal,
+              discount,
+              couponCode,
+              deliveryCharge,
+              totalAmount,
+              paymentMethod,
+              paymentStatus: paymentMethod === 'cod' ? 'pending' : 'paid',
+              status: 'pending',
+              notes,
+              events: [
+                {
+                  status: 'pending',
+                  timestamp: new Date(),
+                  note: `Order placed by customer (${deliverySlot} delivery slot)`,
+                },
+              ],
+            },
+          ],
+          sessionOpt
+        );
+
+        if (coupon && pricing.appliedCoupon) {
+          await Coupon.updateOne({ _id: coupon._id }, { $inc: { usedCount: 1 } }, sessionOpt);
+        }
+
+        user.cart = [];
+        await user.save(sessionOpt);
+
+        return newOrder;
+      });
+
+      return createdOrder;
+    } catch (err) {
+      // Compensating stock rollback when running without Mongo replica-set transactions
+      for (const dec of decrementedItems) {
+        await Product.updateOne(
+          { _id: dec.productId },
+          { $inc: { availableQuantity: dec.quantity, totalSold: -dec.quantity } }
+        ).catch(() => {});
+      }
+      throw err;
+    }
   },
 
   async cancelOrder(customerId, orderId, reason = 'Cancelled by customer') {
