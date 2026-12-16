@@ -295,6 +295,15 @@ export const sendNotification = async (req, res, next) => {
   }
 };
 
+export const markNotificationRead = async (req, res, next) => {
+  try {
+    const data = await adminService.markNotificationRead(req.params.id);
+    return successResponse(res, { message: 'Notification marked as read', data });
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const getAuditLogs = async (req, res, next) => {
   try {
     const data = await adminService.getAuditLogs(req.query);

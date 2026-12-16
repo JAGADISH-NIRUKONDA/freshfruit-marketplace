@@ -919,3 +919,18 @@ export const getReportsData = async () => {
   };
 };
 
+
+export const markNotificationRead = async (notificationId) => {
+  if (!/^[0-9a-fA-F]{24}$/.test(String(notificationId || ''))) {
+    throw new AppError('Invalid notification ID', 400);
+  }
+  const notification = await Notification.findById(notificationId);
+  if (!notification) {
+    throw new AppError('Notification not found', 404);
+  }
+  if (!notification.isRead) {
+    notification.isRead = true;
+    await notification.save();
+  }
+  return notification;
+};
